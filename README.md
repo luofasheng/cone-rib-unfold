@@ -2,7 +2,7 @@
 
 钣金压筋圆锥台展开小工具（v4.0）。按板厚中性层把正圆锥台展开成一片下料图，导出 DXF R12，供激光切割使用。程序是 32 位绿色单文件：免安装，不写注册表，不装任何组件。
 
-> **下载即用：** 请到 [Releases 页面](https://github.com/luofasheng/cone-rib-unfold/releases) 下载免安装压缩包 [大肥鱼压筋圆锥展开_v4.zip](https://github.com/luofasheng/cone-rib-unfold/releases/download/v4.0.0/%E5%A4%A7%E8%82%A5%E9%B1%BC%E5%8E%8B%E7%AD%8B%E5%9C%86%E9%94%A5%E5%B1%95%E5%BC%80_v4.zip)。解压后双击 `ConeRibUnfold.exe`。压缩包里还有配置文件、示例 DXF 和中文说明。
+> **下载即用：** 请到 [Releases 页面](https://github.com/luofasheng/cone-rib-unfold/releases) 下载免安装压缩包 [大肥鱼压筋圆锥展开_v4.zip](https://github.com/luofasheng/cone-rib-unfold/releases/download/v4.0.0/ConeRibUnfold_v4.zip)。解压后双击 `ConeRibUnfold.exe`。压缩包里还有配置文件、示例 DXF 和中文说明。GitHub 发布附件不能保留中文文件名，所以保存下来的文件名是 `ConeRibUnfold_v4.zip`，内容与原压缩包相同。
 
 可执行文件名用英文，避免 Windows 7 解压或路径出现乱码。
 
