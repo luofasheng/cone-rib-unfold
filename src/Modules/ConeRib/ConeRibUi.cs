@@ -11,26 +11,11 @@ using System.Windows.Forms;
 
 namespace ConeRib
 {
-    static class Program
+    /// <summary>压筋圆锥模块显示名与字体辅助（展开算法仍用 Geometry/Dxf）。</summary>
+    static class UiHelpers
     {
-        public const string AppName = "大肥鱼压筋圆锥展开";
+        public const string AppName = "压筋圆锥";
         public const string AppVersion = "4.0";
-
-        [STAThread]
-        static void Main()
-        {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            try
-            {
-                using (SplashForm splash = new SplashForm())
-                {
-                    if (splash.Ready) splash.ShowDialog();
-                }
-            }
-            catch { }
-            Application.Run(new MainForm());
-        }
 
         public static Font CjkFont(float size, FontStyle style)
         {
@@ -70,149 +55,6 @@ namespace ConeRib
         }
     }
 
-    /// <summary>
-    /// Startup splash. Default image is embedded JPEG (ConeRib.splash.jpg).
-    /// To swap without rebuilding, put splash.jpg next to ConeRibUnfold.exe.
-    /// To swap in source, replace assets/splash.jpg and rebuild.
-    /// </summary>
-    class SplashForm : Form
-    {
-        public bool Ready;
-        Image img;
-        Timer tmr;
-
-        public SplashForm()
-        {
-            img = LoadImage();
-            if (img == null) return;
-            Ready = true;
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.CenterScreen;
-            ShowInTaskbar = false;
-            TopMost = true;
-            DoubleBuffered = true;
-            BackColor = Color.White;
-            Cursor = Cursors.Hand;
-            try { Icon = Program.LoadAppIcon(); } catch { }
-
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            // Close to the main window size, but fit a 1024x768 screen (leave a margin).
-            int capW = Math.Min(1280, wa.Width - 24);
-            int capH = Math.Min(800, wa.Height - 24);
-            double ar = (double)img.Width / img.Height; // 4:3
-            int w = capW, h = (int)Math.Round(w / ar);
-            if (h > capH) { h = capH; w = (int)Math.Round(h * ar); }
-            if (w < 480) { w = Math.Min(480, capW); h = (int)Math.Round(w / ar); }
-            ClientSize = new Size(w, h);
-
-            tmr = new Timer();
-            tmr.Interval = 2000;
-            tmr.Tick += delegate { CloseSplash(); };
-            Load += delegate { tmr.Start(); };
-            Click += delegate { CloseSplash(); };
-            KeyDown += delegate(object s, KeyEventArgs e) { CloseSplash(); };
-            MouseDown += delegate { CloseSplash(); };
-        }
-
-        static Image LoadImage()
-        {
-            try
-            {
-                string dir = Path.GetDirectoryName(Application.ExecutablePath);
-                if (!string.IsNullOrEmpty(dir))
-                {
-                    string ext = Path.Combine(dir, "splash.jpg");
-                    if (File.Exists(ext))
-                    {
-                        // copy into memory so the file is not locked
-                        using (FileStream fs = new FileStream(ext, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        {
-                            MemoryStream ms = new MemoryStream();
-                            byte[] buf = new byte[4096]; int n;
-                            while ((n = fs.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
-                            ms.Position = 0;
-                            return Image.FromStream(ms);
-                        }
-                    }
-                }
-            }
-            catch { }
-            try
-            {
-                Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ConeRib.splash.jpg");
-                if (s != null) return Image.FromStream(s);
-            }
-            catch { }
-            return null;
-        }
-
-        void CloseSplash()
-        {
-            if (tmr != null) { tmr.Stop(); tmr.Dispose(); tmr = null; }
-            DialogResult = DialogResult.OK;
-            Close();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.Clear(Color.White);
-            if (img != null) g.DrawImage(img, ClientRectangle);
-
-            // Title in the empty ink-splash area on the left, forced onto one line.
-            string name = Program.AppName;
-            string vtxt = "v" + Program.AppVersion;
-            StringFormat fmt = new StringFormat();
-            fmt.Alignment = StringAlignment.Center;
-            fmt.LineAlignment = StringAlignment.Center;
-            fmt.FormatFlags = StringFormatFlags.NoWrap;
-            RectangleF box = new RectangleF(ClientSize.Width * 0.03f, ClientSize.Height * 0.26f,
-                ClientSize.Width * 0.46f, ClientSize.Height * 0.12f);
-            float ts = Math.Max(16f, ClientSize.Width * 0.032f);
-            Font title = null;
-            for (;;)
-            {
-                if (title != null) title.Dispose();
-                title = Program.CjkFont(ts, FontStyle.Bold);
-                SizeF need = g.MeasureString(name, title);
-                if (need.Width <= box.Width - 6 || ts <= 14f) break;
-                ts -= 0.5f;
-            }
-            float vs = Math.Max(10f, ts * 0.52f);
-            Font ver = Program.CjkFont(vs, FontStyle.Bold);
-            // soft halo so the type stays readable over ink splatters
-            for (int dx = -2; dx <= 2; dx++)
-                for (int dy = -2; dy <= 2; dy++)
-                    if (dx != 0 || dy != 0)
-                        g.DrawString(name, title, Brushes.White, new RectangleF(box.X + dx, box.Y + dy, box.Width, box.Height), fmt);
-            using (Brush ink = new SolidBrush(Color.FromArgb(28, 32, 48)))
-                g.DrawString(name, title, ink, box, fmt);
-
-            RectangleF vbox = new RectangleF(box.X, box.Bottom, box.Width, ClientSize.Height * 0.08f);
-            for (int dx = -1; dx <= 1; dx++)
-                for (int dy = -1; dy <= 1; dy++)
-                    if (dx != 0 || dy != 0)
-                        g.DrawString(vtxt, ver, Brushes.White, new RectangleF(vbox.X + dx, vbox.Y + dy, vbox.Width, vbox.Height), fmt);
-            using (Brush ink = new SolidBrush(Color.FromArgb(70, 80, 100)))
-                g.DrawString(vtxt, ver, ink, vbox, fmt);
-
-            title.Dispose(); ver.Dispose(); fmt.Dispose();
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                if (tmr != null) { tmr.Dispose(); tmr = null; }
-                if (img != null) { img.Dispose(); img = null; }
-            }
-            base.Dispose(disposing);
-        }
-    }
-
     class PreviewPanel : Panel
     {
         public Result R; public Inputs I;
@@ -228,8 +70,8 @@ namespace ConeRib
         {
             base.OnPaint(e);
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Color.White);
-            Font font = Program.CjkFont(9f, FontStyle.Regular);
-            Font big = Program.CjkFont(11f, FontStyle.Bold);
+            Font font = UiHelpers.CjkFont(9f, FontStyle.Regular);
+            Font big = UiHelpers.CjkFont(11f, FontStyle.Bold);
             if (R == null || !R.Ok)
             {
                 g.DrawString(R == null ? "" : ("无法计算：" + R.Error), big, Brushes.Red, 20, 20);
@@ -501,8 +343,8 @@ namespace ConeRib
             MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.None;
-            Font = Program.CjkFont(9f, FontStyle.Regular);
-            try { Icon ico = Program.LoadAppIcon(); if (ico != null) Icon = ico; } catch { }
+            Font = UiHelpers.CjkFont(9f, FontStyle.Regular);
+            try { Icon ico = UiHelpers.LoadAppIcon(); if (ico != null) Icon = ico; } catch { }
 
             int fh = Font.Height;
             int clientW = Math.Max(460, fh * 30);
@@ -631,7 +473,7 @@ namespace ConeRib
         }
     }
 
-    class MainForm : Form
+    class ConeRibPanel : UserControl
     {
         Dictionary<string, TextBox> tb = new Dictionary<string, TextBox>();
         RadioButton rbH, rbL;
@@ -646,24 +488,16 @@ namespace ConeRib
         static readonly CultureInfo IC = CultureInfo.InvariantCulture;
         string IniPath { get { return Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "ConeRibUnfold.ini"); } }
 
-        public MainForm()
+        public ConeRibPanel()
         {
-            Text = Program.AppName + " v" + Program.AppVersion + "  (DXF R12 / mm)";
+            // 作为模块面板嵌入壳：窗口大小由 FS钣金展开 壳负责
             AutoScaleMode = AutoScaleMode.None;
-            Font = Program.CjkFont(9f, FontStyle.Regular);
-            try { Icon ico = Program.LoadAppIcon(); if (ico != null) Icon = ico; } catch { }
-            KeyPreview = true;
+            Dock = DockStyle.Fill;
+            Font = UiHelpers.CjkFont(9f, FontStyle.Regular);
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.F2) { OpenSettings(); e.Handled = true; } };
 
             int fh = Font.Height;
             int leftW = Math.Max(340, fh * 24);
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            // Grow the starting window with the font so the status bar still fits at 125–150% DPI.
-            int formW = Math.Min(wa.Width, Math.Max(1100, fh * 92));
-            int formH = Math.Min(wa.Height, Math.Max(700, fh * 56));
-            Size = new Size(formW, formH);
-            MinimumSize = new Size(Math.Min(wa.Width, Math.Max(800, fh * 56)), Math.Min(wa.Height, Math.Max(560, fh * 40)));
-            StartPosition = FormStartPosition.CenterScreen;
 
             left = new Panel(); left.Dock = DockStyle.Left; left.Width = leftW;
             left.AutoScroll = true; left.BackColor = SystemColors.Control;
@@ -726,8 +560,11 @@ namespace ConeRib
 
             Inputs init = new Inputs(); try { LoadIni(init); } catch { }
             SetInputs(init); loading = false; Recalc();
-            FormClosing += delegate { try { SaveIni(); } catch { } };
+            Disposed += delegate { try { SaveIni(); } catch { } };
         }
+
+        /// <summary>供壳在切换模块前显式保存。</summary>
+        public void Persist() { try { SaveIni(); } catch { } }
 
         void OpenSettings()
         {
@@ -757,14 +594,12 @@ namespace ConeRib
         void About()
         {
             MessageBox.Show(this,
-                Program.AppName + "  v" + Program.AppVersion + "\n\n" +
+                "压筋圆锥  v" + UiHelpers.AppVersion + "\n\n" +
+                "（FS钣金展开 模块；由原「大肥鱼压筋圆锥展开」升级保留）\n\n" +
                 "钣金压筋圆锥台展开，导出 DXF R12（单位 mm）。\n\n" +
-                "程序文件：ConeRibUnfold.exe\n" +
-                "（文件名用英文，方便在 Windows 7 上使用。）\n\n" +
-                "免安装绿色版，不写注册表。参数保存在程序旁边的 ConeRibUnfold.ini。\n" +
-                "点击“设置”或按 F2 可改板厚、筋条和刻痕/V口参数。\n" +
-                "如需更换启动图，把 splash.jpg 放到程序同一文件夹即可。",
-                "关于 " + Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "免安装绿色版，不写注册表。本模块参数保存在程序旁边的 ConeRibUnfold.ini。\n" +
+                "点击“设置”或按 F2 可改板厚、筋条和刻痕/V口参数。",
+                "关于 压筋圆锥", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         static string S(double v) { return v.ToString("0.###", IC); }

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net35</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
+    <AssemblyName>FsUnfold</AssemblyName>
+    <RootNamespace>FsUnfold</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>FS钣金展开</AssemblyTitle>
+    <Product>FS钣金展开</Product>
+    <AssemblyDescription>FS钣金展开：原「大肥鱼压筋圆锥展开」升级版，可切换压筋圆锥与烧烤炉等展开类型，导出 DXF R12</AssemblyDescription>
+    <Version>5.0.0</Version>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net35" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Modules\ConeRib\Geometry.cs" Link="Modules\ConeRib\Geometry.cs" />
+    <Compile Include="..\Modules\ConeRib\Dxf.cs" Link="Modules\ConeRib\Dxf.cs" />
+    <Compile Include="..\Modules\ConeRib\ConeRibUi.cs" Link="Modules\ConeRib\ConeRibUi.cs" />
+    <Compile Include="..\Modules\ConeRib\ConeRibModule.cs" Link="Modules\ConeRib\ConeRibModule.cs" />
+    <Compile Include="..\Modules\Bbq\Model.cs" Link="Modules\Bbq\Model.cs" />
+    <Compile Include="..\Modules\Bbq\Dxf.cs" Link="Modules\Bbq\Dxf.cs" />
+    <Compile Include="..\Modules\Bbq\BbqUi.cs" Link="Modules\Bbq\BbqUi.cs" />
+    <Compile Include="..\Modules\Bbq\BbqModule.cs" Link="Modules\Bbq\BbqModule.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\app_small.ico" LogicalName="FsUnfold.app_small.ico" />
+  </ItemGroup>
+</Project>
