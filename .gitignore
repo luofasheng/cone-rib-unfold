@@ -4,3 +4,9 @@ obj/
 *.suo
 .vs/
 *.ini
+staging/
+wine*/
+wine_test*/
+gen_out*/
+previews/
+.DS_Store
