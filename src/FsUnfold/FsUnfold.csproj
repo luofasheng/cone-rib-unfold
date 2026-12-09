@@ -11,8 +11,8 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyTitle>FS钣金展开</AssemblyTitle>
     <Product>FS钣金展开</Product>
-    <AssemblyDescription>FS钣金展开：原「大肥鱼压筋圆锥展开」升级版，可切换压筋圆锥与烧烤炉等展开类型，导出 DXF R12</AssemblyDescription>
-    <Version>5.0.1</Version>
+    <AssemblyDescription>FS钣金展开：压筋圆锥、烧烤炉、盖板花孔。盖板花孔导出 AutoCAD 2000 DXF，其余模块仍为 DXF R12</AssemblyDescription>
+    <Version>5.1.0</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -37,6 +37,10 @@
     <Compile Include="..\Modules\Bbq\Dxf.cs" Link="Modules\Bbq\Dxf.cs" />
     <Compile Include="..\Modules\Bbq\BbqUi.cs" Link="Modules\Bbq\BbqUi.cs" />
     <Compile Include="..\Modules\Bbq\BbqModule.cs" Link="Modules\Bbq\BbqModule.cs" />
+    <Compile Include="..\Sheet\Sheet.cs" Link="Sheet\Sheet.cs" />
+    <Compile Include="..\Modules\CoverHole\Model.cs" Link="Modules\CoverHole\Model.cs" />
+    <Compile Include="..\Modules\CoverHole\CoverHoleUi.cs" Link="Modules\CoverHole\CoverHoleUi.cs" />
+    <Compile Include="..\Modules\CoverHole\CoverHoleModule.cs" Link="Modules\CoverHole\CoverHoleModule.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\app_small.ico" LogicalName="FsUnfold.app_small.ico" />
