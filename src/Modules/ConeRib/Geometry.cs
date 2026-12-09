@@ -37,7 +37,10 @@ namespace ConeRib
         public bool UseH = true;
         public double H = 400, L = 0;
         public int n = 24, p = 1;
-        public double e = 6.0, RibBase = 12.95, MinGap = 25;
+        // v5.0.1 默认：每条筋补料 e 6 → 5.833，最小筋间平面宽 25 → 23
+        public const double DefaultE = 5.833, OldDefaultE = 6.0;
+        public const double DefaultMinGap = 23, OldDefaultMinGap = 25;
+        public double e = DefaultE, RibBase = 12.95, MinGap = DefaultMinGap;
         public bool FlangeOn = true;
         public double Flange = 6, NotchLen = 20;
         public double BendDeduction = 0.76;   // default: 0.4 mm, Ri=t, K=0.33, 90°
