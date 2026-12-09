@@ -18,6 +18,7 @@ class Program
         CheckSquare(s, dir);
         CheckL(s, dir);
         CheckRules(s, dir);
+        CheckScrewTable(s);
         Console.WriteLine(fails == 0 ? "PASS" : "FAIL " + fails);
         Environment.Exit(fails == 0 ? 0 : 1);
     }
@@ -99,12 +100,14 @@ class Program
         Expect(HasSegLen(outline, 532), "L right 532");
         Expect(HasSegLen(outline, 290), "L step v 290");
         Expect(HasSegLen(outline, 669), "L step h 669");
-        Expect(CountCircles(cover) == 7, "L cover holes " + CountCircles(cover) + " (510 edge is 1 by the 550 rule)");
+        Expect(CountCircles(cover) == 8, "L cover holes " + CountCircles(cover));
         Expect(HasCircle(cover, 243, 123.5), "L bottom L hole");
         Expect(HasCircle(cover, 1273, 123.5), "L bottom R hole");
         Expect(HasCircle(cover, 123.5, 843), "L left top hole");
         Expect(HasCircle(cover, 643, 962.5), "L topleft step hole");
-        Expect(HasCircle(cover, 1392.5, 398), "L right center hole");
+        // 右边内 510，花孔板 500 > 400：两头各 95，离内角 100
+        Expect(HasCircle(cover, 1392.5, 243), "L right near bottom");
+        Expect(HasCircle(cover, 1392.5, 553), "L right near step");
         Piece sv = null, sh = null;
         foreach (Piece p in r.Pieces)
         {
@@ -165,6 +168,63 @@ class Program
         Model.Save(r, s, Path.Combine(dir, "short_panel.dxf"));
         Model.Save(q, s, Path.Combine(dir, "long_edge.dxf"));
         Model.Save(t, s, Path.Combine(dir, "round_screw.dxf"));
+    }
+
+    /// <summary>板长 740 / 500 两头各 95；400 与 280（≤400）正中 1 个。盖板 φ3.5 用同一组沿边位置。</summary>
+    static void CheckScrewTable(Settings s)
+    {
+        Console.WriteLine("panelLen | panel screw X from left end | cover along from inner corner");
+        double[] lens = { 740, 500, 400, 280 };
+        foreach (double P in lens)
+        {
+            double edge = P + s.panelTrim;
+            Inputs i = new Inputs();
+            i.W = edge + 2 * s.edgeOffset;
+            i.H = 800;
+            Result r = Model.Build(i, s);
+            Expect(r.Ok, "screw case P=" + P + " " + r.Error);
+            Piece panel = null;
+            foreach (Piece p in r.Pieces) if (p.Group == "花孔板" && p.Name.Contains("下")) panel = p;
+            Expect(panel != null && Near(panel.W, P), "bottom panel width " + (panel == null ? "?" : panel.W.ToString()));
+            List<double> xs = ScrewXs(panel);
+            Piece cover = Find(r, "盖板");
+            List<double> along = new List<double>();
+            foreach (Seg c in cover.Segs)
+            {
+                if (c.Kind != 2 || !Near(c.C.Y, 123.5)) continue;
+                along.Add(c.C.X - s.flange);
+            }
+            along.Sort();
+            string sx = "", sa = "";
+            foreach (double x in xs) sx += (sx.Length == 0 ? "" : ", ") + x.ToString("0.##");
+            foreach (double a in along) sa += (sa.Length == 0 ? "" : ", ") + a.ToString("0.##");
+            Console.WriteLine("  " + P.ToString("0") + " | " + sx + " | " + sa);
+            if (P <= 400)
+            {
+                Expect(xs.Count == 1 && Near(xs[0], P / 2.0), "P" + P + " one center screw");
+                Expect(along.Count == 1 && Near(along[0], edge / 2.0), "P" + P + " cover at mid " + sa);
+            }
+            else
+            {
+                Expect(xs.Count == 2 && Near(xs[0], 95) && Near(xs[1], P - 95), "P" + P + " end screws " + sx);
+                Expect(along.Count == 2 && Near(along[0], 100) && Near(along[1], edge - 100), "P" + P + " cover inset 100 " + sa);
+            }
+        }
+    }
+
+    static List<double> ScrewXs(Piece p)
+    {
+        List<double> xs = new List<double>();
+        if (p == null) return xs;
+        foreach (Seg s in p.Segs)
+        {
+            if (s.Kind != 3 || s.Layer == "LOGO") continue;
+            double x0, y0, x1, y1; Bounds(s, out x0, out y0, out x1, out y1);
+            if (Near(x1 - x0, 4, 0.08) && Near(y1 - y0, 6.5, 0.08) && Near((y0 + y1) / 2, 20, 0.05))
+                xs.Add((x0 + x1) / 2);
+        }
+        xs.Sort();
+        return xs;
     }
 
     static void Expect(bool ok, string msg)

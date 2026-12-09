@@ -24,7 +24,7 @@ namespace Cover
         public double smallHoleLen = 17.8, smallHoleMargin = 32;
         public double screwInset = 95;       // 两孔时离花孔板两端
         public double screwPitch = 550;      // 边长超过 screwThreeEdge 时，中心左右各隔这么远
-        public double screwTwoMin = 550;     // 花孔板短于这个值：只开正中 1 孔
+        public double screwTwoMin = 400;     // 花孔板长 ≤ 此值：只开正中 1 孔（两孔仍是离两端各 95）
         public double screwThreeEdge = 1500; // 内边长超过这个值：3 孔
         public double screwY = 20;
         public double screwSlotW = 4, screwSlotLen = 6.5;
@@ -172,7 +172,7 @@ namespace Cover
                 if (P < s.slotW * 2) { r.Error = "「" + e.Name + "」边太短，做不出花孔板"; return r; }
                 List<double> stations = Stations(e.Length, P, s);
                 if (stations.Count == 1)
-                    r.Warnings.Add("「" + e.Name + "」边长 " + Fmt(e.Length) + "，花孔板 " + Fmt(P) + " 短于 " + Fmt(s.screwTwoMin) + "，螺丝孔只开在正中 1 个。");
+                    r.Warnings.Add("「" + e.Name + "」花孔板长 " + Fmt(P) + " ≤ " + Fmt(s.screwTwoMin) + "，螺丝孔只开在正中 1 个。");
                 else if (e.Length > s.screwThreeEdge)
                     r.Warnings.Add("「" + e.Name + "」边长 " + Fmt(e.Length) + " 超过 " + Fmt(s.screwThreeEdge) + "，螺丝孔 3 个（中心 ±" + Fmt(s.screwPitch) + "）。");
                 double rad = s.coverHoleD / 2.0;
@@ -223,7 +223,7 @@ namespace Cover
                 double mid = panel / 2.0;
                 st.Add(mid - s.screwPitch); st.Add(mid); st.Add(mid + s.screwPitch);
             }
-            else if (panel < s.screwTwoMin - 1e-9)
+            else if (panel <= s.screwTwoMin + 1e-9)
                 st.Add(panel / 2.0);
             else
             { st.Add(s.screwInset); st.Add(panel - s.screwInset); }

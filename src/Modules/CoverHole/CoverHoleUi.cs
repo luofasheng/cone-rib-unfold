@@ -171,7 +171,7 @@ namespace Cover
         static readonly string[][] Groups = {
             new string[] { "展开", "edgeOffset|成品外偏（每边）|mm", "flange|展开折边|mm", "notchExtra|横边多让|mm", "panelTrim|花孔板比边短|mm", "panelH|花孔板宽|mm", "gap|零件间距|mm", "groupGap|组间距|mm" },
             new string[] { "角部缺口", "notch9|直段 9|mm", "notch13|斜边投影 13|mm", "notch58|直段 58|mm", "notch24|斜边投影 24|mm", "notch39|直段 39|mm", "tickShort|折点短线|mm", "tickDiag|斜折点短线|mm", "tickLong|横边末段短线|mm", "tickL|内角 L 记号|mm" },
-            new string[] { "螺丝孔", "screwInset|两孔离板端|mm", "screwPitch|三孔间距|mm", "screwTwoMin|短于则改 1 孔|mm", "screwThreeEdge|边长超过则 3 孔|mm", "screwY|孔心离板底|mm", "screwSlotW|腰孔宽|mm", "screwSlotLen|腰孔总长|mm", "screwRoundD|圆孔直径|mm", "coverHoleD|盖板孔径|mm", "coverHoleFromInner|盖板孔离内角线|mm" },
+            new string[] { "螺丝孔", "screwInset|两孔离板端|mm", "screwPitch|三孔间距|mm", "screwTwoMin|板长≤此值则 1 孔|mm", "screwThreeEdge|边长超过则 3 孔|mm", "screwY|孔心离板底|mm", "screwSlotW|腰孔宽|mm", "screwSlotLen|腰孔总长|mm", "screwRoundD|圆孔直径|mm", "coverHoleD|盖板孔径|mm", "coverHoleFromInner|盖板孔离内角线|mm" },
             new string[] { "花孔", "slotPitch|长孔列距|mm", "slotW|长孔宽|mm", "slotLen|长孔总长|mm", "slotY1|下排孔心高|mm", "slotY2|上排孔心高|mm", "endSlotLen|端腰孔长|mm", "endSlotWid|端腰孔宽|mm", "endSlotFromEnd|端腰孔心离端|mm", "endSlotY1|端腰孔下心高|mm", "endSlotY2|端腰孔上心高|mm", "logoW|标志区宽|mm", "logoH|标志区高|mm", "smallHoleLen|标志上排孔总长|mm", "smallHoleMargin|上排孔离标志边|mm" },
             new string[] { "角上小孔板", "midW|中孔板宽|mm", "midH|中孔板高|mm", "midSlotLen|中间孔总长|mm", "midSlotPitch|中间孔距|mm", "midSlotN|中间孔个数|", "midSideX|两侧孔心离边|mm", "midSideLen|两侧孔总长|mm", "midSideDy|两侧孔离中线|mm", "smallW|小孔板宽|mm", "smallH|小孔板高|mm", "smallX|小孔板孔心离边|mm", "smallY1|小孔板下孔心|mm", "smallY2|小孔板上孔心|mm", "smallSlotLen|小孔板孔总长|mm" },
         };
@@ -210,7 +210,7 @@ namespace Cover
                     cbLogo = new CheckBox(); cbLogo.Text = "DXF 画标志区红框（LOGO 层，默认不画，避免被切）"; cbLogo.AutoSize = true; cbLogo.Checked = S.logoInDxf;
                     t.Controls.Add(cbLogo, 0, row); t.SetColumnSpan(cbLogo, 3); row++;
                     Label note = new Label(); note.AutoSize = true; note.ForeColor = Color.DimGray; note.MaximumSize = new Size(fh * 28, 0);
-                    note.Text = "默认按样板 26-11-22。折边 143 是展开量，不要按剖面 150 重算。两孔离两端各 95（740 的板正好孔距 550）；板长短于 550 只开正中 1 孔；边长超过 1500 开 3 孔，中心左右各 550。";
+                    note.Text = "默认按样板 26-11-22。折边 143 是展开量，不要按剖面 150 重算。两个螺丝孔离两端各 95（740 的板孔距正好 550）。花孔板长 ≤ 400 只开正中 1 个；边长超过 1500 开 3 孔，中心左右各 550。";
                     t.Controls.Add(note, 0, row); t.SetColumnSpan(note, 3);
                 }
                 gb.Controls.Add(t); cols.Controls.Add(gb);
@@ -459,7 +459,7 @@ namespace Cover
                 "输入成品外尺寸。方形 / 矩形内圈 = 外尺 − 50。L 形按外轮廓六边输入，凸边同样内收 25，台阶两边长度不变。\n" +
                 "展开折边按样板 143（已扣折弯），不要按剖面 150 重算。横边角部比竖边多让 0.8。\n" +
                 "每条边一块花孔板（长 = 边长 − 10），每个角一块中孔板和一块小孔板，重复的都单独画出。\n" +
-                "螺丝孔默认腰孔；可改圆孔，直径默认 4。板长短于 550 只开正中 1 个；边长超过 1500 开 3 个。盖板上的 φ3.5 和花孔板螺丝孔对齐。\n" +
+                "螺丝孔默认腰孔；可改圆孔，直径默认 4。两个孔离花孔板两端各 95。板长 ≤ 400 只开正中 1 个（F2 可改）；边长超过 1500 开 3 个，中心左右各 550。盖板上的 φ3.5 和花孔板螺丝孔对齐。\n" +
                 "L 形凹边的折边是两块独立边条。\n\n" +
                 "DXF 为 AutoCAD 2000（AC1015）。图层 0 = 轮廓和折弯短线，图层 1 = 孔和花孔板。标志区默认只在预览里显示。\n" +
                 "参数在 CoverHole.ini。F2 打开设置。",
