@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.0.1";
+        public const string AppVersion = "5.1.0";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -35,6 +35,11 @@ namespace FsUnfold
             if (args.Length >= 2 && args[0] == "--export-cone")
             {
                 ConeExport.Run(args[1]);
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--export-cover")
+            {
+                CoverExport.Run(args[1]);
                 return;
             }
             // 烧烤炉输入防抖自检（不弹窗）：模拟连续键入多位数/小数点/退格，结果写到文件
@@ -210,6 +215,26 @@ namespace FsUnfold
             if (!r.Ok) { File.WriteAllText(Path.Combine(dir, tag + "_error.txt"), r.Error); return; }
             string fn = Path.Combine(dir, tag + "__" + ConeRib.Dxf.DefaultName(i, r));
             ConeRib.Dxf.Save(r, i, fn);
+        }
+    }
+
+    /// <summary>命令行导出盖板花孔样板尺寸，供和 26-11-22 对照。</summary>
+    static class CoverExport
+    {
+        public static void Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            Cover.Settings s = new Cover.Settings();
+            Save(dir, new Cover.Inputs(), s);
+            Cover.Inputs l = new Cover.Inputs(); l.LShape = true; Save(dir, l, s);
+            Cover.Inputs round = new Cover.Inputs(); round.RoundScrew = true; Save(dir, round, s);
+        }
+
+        static void Save(string dir, Cover.Inputs i, Cover.Settings s)
+        {
+            Cover.Result r = Cover.Model.Build(i, s);
+            if (!r.Ok) { File.WriteAllText(Path.Combine(dir, "error.txt"), r.Error); return; }
+            Cover.Model.Save(r, s, Path.Combine(dir, Cover.Model.FileName(i)));
         }
     }
 }

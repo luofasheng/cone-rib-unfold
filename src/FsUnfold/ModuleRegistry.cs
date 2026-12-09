@@ -10,6 +10,7 @@ namespace FsUnfold
             List<IUnfoldModule> list = new List<IUnfoldModule>();
             list.Add(new ConeRib.ConeRibModule());
             list.Add(new Bbq.BbqModule());
+            list.Add(new Cover.CoverHoleModule());
             return list;
         }
 
