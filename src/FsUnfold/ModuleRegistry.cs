@@ -11,6 +11,7 @@ namespace FsUnfold
             list.Add(new ConeRib.ConeRibModule());
             list.Add(new Bbq.BbqModule());
             list.Add(new Cover.CoverHoleModule());
+            list.Add(new PlainCone.PlainConeModule());
             return list;
         }
 

@@ -11,8 +11,8 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyTitle>FS钣金展开</AssemblyTitle>
     <Product>FS钣金展开</Product>
-    <AssemblyDescription>FS钣金展开：压筋圆锥、烧烤炉、盖板花孔。盖板花孔导出 AutoCAD 2000 DXF，其余模块仍为 DXF R12</AssemblyDescription>
-    <Version>5.1.0</Version>
+    <AssemblyDescription>FS钣金展开：压筋圆锥、烧烤炉、盖板花孔、普通圆锥。盖板花孔和普通圆锥导出 AutoCAD 2000 DXF，其余模块仍为 DXF R12</AssemblyDescription>
+    <Version>5.2.0</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -41,6 +41,9 @@
     <Compile Include="..\Modules\CoverHole\Model.cs" Link="Modules\CoverHole\Model.cs" />
     <Compile Include="..\Modules\CoverHole\CoverHoleUi.cs" Link="Modules\CoverHole\CoverHoleUi.cs" />
     <Compile Include="..\Modules\CoverHole\CoverHoleModule.cs" Link="Modules\CoverHole\CoverHoleModule.cs" />
+    <Compile Include="..\Modules\PlainCone\Model.cs" Link="Modules\PlainCone\Model.cs" />
+    <Compile Include="..\Modules\PlainCone\PlainConeUi.cs" Link="Modules\PlainCone\PlainConeUi.cs" />
+    <Compile Include="..\Modules\PlainCone\PlainConeModule.cs" Link="Modules\PlainCone\PlainConeModule.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\app_small.ico" LogicalName="FsUnfold.app_small.ico" />
