@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.1.0";
+        public const string AppVersion = "5.2.0";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -40,6 +40,11 @@ namespace FsUnfold
             if (args.Length >= 2 && args[0] == "--export-cover")
             {
                 CoverExport.Run(args[1]);
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--export-plain-cone")
+            {
+                PlainExport.Run(args[1]);
                 return;
             }
             // 烧烤炉输入防抖自检（不弹窗）：模拟连续键入多位数/小数点/退格，结果写到文件
@@ -235,6 +240,21 @@ namespace FsUnfold
             Cover.Result r = Cover.Model.Build(i, s);
             if (!r.Ok) { File.WriteAllText(Path.Combine(dir, "error.txt"), r.Error); return; }
             Cover.Model.Save(r, s, Path.Combine(dir, Cover.Model.FileName(i)));
+        }
+    }
+
+    /// <summary>命令行导出普通圆锥默认尺寸（小口 1000、大口 1200、母线 645）。</summary>
+    static class PlainExport
+    {
+        public static void Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            PlainCone.Inputs i = new PlainCone.Inputs();
+            PlainCone.Settings s = new PlainCone.Settings();
+            PlainCone.Result r = PlainCone.Model.Build(i, s);
+            if (!r.Ok) { File.WriteAllText(Path.Combine(dir, "error.txt"), r.Error, Encoding.UTF8); return; }
+            PlainCone.Model.Save(r, s, Path.Combine(dir, PlainCone.Model.FileName(r)));
+            File.WriteAllText(Path.Combine(dir, "验收.txt"), PlainCone.Model.ReportText(r, i, s), Encoding.UTF8);
         }
     }
 }

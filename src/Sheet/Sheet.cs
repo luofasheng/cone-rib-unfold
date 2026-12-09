@@ -194,6 +194,15 @@ namespace Sheet
 
         public static string Build(IList<Piece> pieces, bool textOn, string markLayer, bool logoOn)
         {
+            return Build(pieces, textOn, markLayer, logoOn, null);
+        }
+
+        /// <summary>
+        /// extraLayers 为 null 时图层表与原来完全一致（0 / 1 / TEXT / LOGO）。
+        /// 普通圆锥用它追加图层 2（门板刻线），不改变超市购物台已经写出的字节。
+        /// </summary>
+        public static string Build(IList<Piece> pieces, bool textOn, string markLayer, bool logoOn, string[] extraLayers)
+        {
             double x0, y0, x1, y1;
             Extents(pieces, out x0, out y0, out x1, out y1);
             if (textOn) y0 -= 28;
@@ -218,8 +227,21 @@ namespace Sheet
             G(sb, 72, "65"); G(sb, 73, "0"); G(sb, 40, "0.0");
             G(sb, 0, "ENDTAB");
 
-            string[] layers = { "0", "1", "TEXT", "LOGO" };
-            int[] colors = { 7, 7, 3, 1 };
+            string[] layers;
+            int[] colors;
+            if (extraLayers == null || extraLayers.Length == 0)
+            {
+                layers = new string[] { "0", "1", "TEXT", "LOGO" };
+                colors = new int[] { 7, 7, 3, 1 };
+            }
+            else
+            {
+                layers = new string[4 + extraLayers.Length];
+                colors = new int[layers.Length];
+                layers[0] = "0"; layers[1] = "1"; layers[2] = "TEXT"; layers[3] = "LOGO";
+                colors[0] = 7; colors[1] = 7; colors[2] = 3; colors[3] = 1;
+                for (int ei = 0; ei < extraLayers.Length; ei++) { layers[4 + ei] = extraLayers[ei]; colors[4 + ei] = 7; }
+            }
             G(sb, 0, "TABLE"); G(sb, 2, "LAYER"); G(sb, 70, layers.Length.ToString(IC));
             for (int i = 0; i < layers.Length; i++)
             {
@@ -342,7 +364,12 @@ namespace Sheet
 
         public static void Save(IList<Piece> pieces, string path, bool textOn, string markLayer, bool logoOn)
         {
-            byte[] bytes = Encoding.GetEncoding(936).GetBytes(Build(pieces, textOn, markLayer, logoOn));
+            Save(pieces, path, textOn, markLayer, logoOn, null);
+        }
+
+        public static void Save(IList<Piece> pieces, string path, bool textOn, string markLayer, bool logoOn, string[] extraLayers)
+        {
+            byte[] bytes = Encoding.GetEncoding(936).GetBytes(Build(pieces, textOn, markLayer, logoOn, extraLayers));
             File.WriteAllBytes(path, bytes);
         }
     }
