@@ -12,7 +12,7 @@
     <AssemblyTitle>FS钣金展开</AssemblyTitle>
     <Product>FS钣金展开</Product>
     <AssemblyDescription>FS钣金展开：原「大肥鱼压筋圆锥展开」升级版，可切换压筋圆锥与烧烤炉等展开类型，导出 DXF R12</AssemblyDescription>
-    <Version>5.0.0</Version>
+    <Version>5.0.1</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>

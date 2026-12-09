@@ -370,7 +370,10 @@ namespace ConeRib
 
             GroupBox g2 = GBox(body, "筋条设置", colW);
             Layout b = new Layout(g2, Font, colW, true);
-            b.RowBox("每条筋补料 e", "mm", tb, "e", noop);
+            TextBox tbE = b.RowBox("每条筋补料 e", "理论 " + S(Inputs.OldDefaultE) + " mm", tb, "e", noop);
+            // 框右侧原来是单位 "mm"；改为灰色提示 "理论 6 mm"，与框垂直居中、左对齐同其它行的单位
+            Label hintE = b.Table.GetControlFromPosition(2, b.Table.GetPositionFromControl(tbE).Row) as Label;
+            if (hintE != null) hintE.ForeColor = Color.Gray;
             b.RowBox("筋底宽", "mm", tb, "base", noop);
             b.RowBox("最小筋间平面宽", "mm", tb, "gap", noop);
             FinishGroup(g2, b);
@@ -741,8 +744,19 @@ namespace ConeRib
             sb.AppendLine("vnotch=" + (i.VNotchOn ? "1" : "0"));
             sb.AppendLine("centerOn=" + (cbCenter.Checked ? "1" : "0"));
             sb.AppendLine("textOn=" + (cbText.Checked ? "1" : "0"));
+            // 标记：本文件已由 v5.0.1（或更新）写过，旧默认值迁移只做一次
+            sb.AppendLine(DefaultsRevKey + "=" + DefaultsRev);
             File.WriteAllText(IniPath, sb.ToString(), Encoding.UTF8);
         }
+
+        // v5.0.1 旧默认值迁移：
+        // 旧版每次保存都会把 e / gap 写进 ini，所以“仍是旧默认 6 / 25”和“用户自己改成 6 / 25”在数值上分不开。
+        // 办法：新版保存时写 defaultsRev=2。读取时若没有这一行 → 视为旧版保存的文件，只迁移一次：
+        //   e 恰好等于旧默认 6 → 5.833；gap 恰好等于旧默认 25 → 23；其它值一律保留。
+        // 有 defaultsRev>=2 → 不再迁移，用户之后自己填 6 或 25 也会保留。
+        const string DefaultsRevKey = "defaultsRev";
+        const int DefaultsRev = 2;
+        static bool SameValue(double a, double b) { return Math.Abs(a - b) < 1e-9; }
         void LoadIni(Inputs i)
         {
             if (!File.Exists(IniPath)) return;
@@ -757,6 +771,11 @@ namespace ConeRib
             i.UseH = G(m, "useH", 1) != 0; i.FlangeOn = G(m, "flange", 1) != 0; i.BendLayer = G(m, "bend", 1) != 0;
             i.RibLines = G(m, "rib", 1) != 0; i.RibMarks = G(m, "markOn", 1) != 0;
             i.VNotchOn = G(m, "vnotch", 1) != 0; i.CenterOn = G(m, "centerOn", 1) != 0; i.TextOn = G(m, "textOn", 1) != 0;
+            if (G(m, DefaultsRevKey, 1) < DefaultsRev)
+            {
+                if (SameValue(i.e, Inputs.OldDefaultE)) i.e = Inputs.DefaultE;
+                if (SameValue(i.MinGap, Inputs.OldDefaultMinGap)) i.MinGap = Inputs.DefaultMinGap;
+            }
         }
         static double G(Dictionary<string, string> m, string k, double def)
         { string v; double x; return m.TryGetValue(k, out v) && double.TryParse(v, NumberStyles.Float, IC, out x) ? x : def; }
