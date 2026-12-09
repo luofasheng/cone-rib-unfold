@@ -218,7 +218,7 @@ namespace FsUnfold
         }
     }
 
-    /// <summary>命令行导出盖板花孔样板尺寸，供和 26-11-22 对照。</summary>
+    /// <summary>命令行导出超市购物台样板尺寸，供和 26-11-22 对照。</summary>
     static class CoverExport
     {
         public static void Run(string dir)

@@ -179,7 +179,7 @@ namespace Cover
         public SettingsForm(Settings s, Font font)
         {
             S = s.Clone();
-            Text = "盖板花孔 设置"; Font = font; FormBorderStyle = FormBorderStyle.Sizable;
+            Text = "超市购物台 设置"; Font = font; FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
             try { Icon ic = Program.LoadAppIcon(); if (ic != null) Icon = ic; } catch { }
             int fh = font.Height;
@@ -238,7 +238,7 @@ namespace Cover
             {
                 double v;
                 if (!double.TryParse(kv.Value.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v))
-                { MessageBox.Show(this, "这一项不是数字：" + kv.Key, "盖板花孔"); kv.Value.Focus(); return false; }
+                { MessageBox.Show(this, "这一项不是数字：" + kv.Key, "超市购物台"); kv.Value.Focus(); return false; }
                 S.Set(kv.Key, v);
             }
             S.tickOn = cbTick.Checked; S.textOn = cbText.Checked; S.logoInDxf = cbLogo.Checked;
@@ -246,7 +246,7 @@ namespace Cover
         }
     }
 
-    /// <summary>盖板花孔输入页。算法在 Model，这里只负责输入、预览和导出。</summary>
+    /// <summary>超市购物台输入页。算法在 Model，这里只负责输入、预览和导出。</summary>
     class CoverPanel : UserControl
     {
         static readonly CultureInfo IC = CultureInfo.InvariantCulture;
@@ -455,7 +455,7 @@ namespace Cover
         void About()
         {
             MessageBox.Show(this,
-                "盖板花孔\n\n（FS钣金展开 模块）\n\n" +
+                "超市购物台\n\n（FS钣金展开 模块）\n\n" +
                 "输入成品外尺寸。方形 / 矩形内圈 = 外尺 − 50。L 形按外轮廓六边输入，凸边同样内收 25，台阶两边长度不变。\n" +
                 "展开折边按样板 143（已扣折弯），不要按剖面 150 重算。横边角部比竖边多让 0.8。\n" +
                 "每条边一块花孔板（长 = 边长 − 10），每个角一块中孔板和一块小孔板，重复的都单独画出。\n" +
@@ -463,14 +463,14 @@ namespace Cover
                 "L 形凹边的折边是两块独立边条。\n\n" +
                 "DXF 为 AutoCAD 2000（AC1015）。图层 0 = 轮廓和折弯短线，图层 1 = 孔和花孔板。标志区默认只在预览里显示。\n" +
                 "参数在 CoverHole.ini。F2 打开设置。",
-                "关于 盖板花孔", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "关于 超市购物台", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         void Export()
         {
             Flush();
-            if (inputBad) { MessageBox.Show(this, "有格子还不是数字，先改好再导出。", "盖板花孔"); return; }
-            if (cur == null || !cur.Ok) { MessageBox.Show(this, "参数有误，不能导出：" + (cur == null ? "" : cur.Error), "盖板花孔"); return; }
+            if (inputBad) { MessageBox.Show(this, "有格子还不是数字，先改好再导出。", "超市购物台"); return; }
+            if (cur == null || !cur.Ok) { MessageBox.Show(this, "参数有误，不能导出：" + (cur == null ? "" : cur.Error), "超市购物台"); return; }
             using (FolderBrowserDialog d = new FolderBrowserDialog())
             {
                 d.Description = "选择保存 DXF 的文件夹";
@@ -492,12 +492,12 @@ namespace Cover
                 if (Silent) return;
                 lastDir = dir; SaveIni();
                 stLabel.ForeColor = Color.DarkGreen; stLabel.Text = "已导出 " + Path.GetFileName(fn);
-                MessageBox.Show(this, "已导出：\n" + fn, "盖板花孔", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "已导出：\n" + fn, "超市购物台", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 if (Silent) { File.WriteAllText(Path.Combine(dir, "export_error.txt"), ex.ToString()); return; }
-                MessageBox.Show(this, "导出失败：" + ex.Message, "盖板花孔", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "导出失败：" + ex.Message, "超市购物台", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -505,7 +505,7 @@ namespace Cover
         {
             string err; Inputs i = Read(out err);
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("; 盖板花孔 设置（可删，删了恢复默认）");
+            sb.AppendLine("; 超市购物台 设置（可删，删了恢复默认）");
             sb.AppendLine("[输入]");
             sb.AppendLine("lshape=" + (i.LShape ? 1 : 0));
             sb.AppendLine("W=" + tW.Text.Trim()); sb.AppendLine("H=" + tH.Text.Trim());

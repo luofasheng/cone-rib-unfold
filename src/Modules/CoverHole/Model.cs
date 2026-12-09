@@ -601,8 +601,8 @@ namespace Cover
 
         public static string FileName(Inputs inp)
         {
-            if (!inp.LShape) return "盖板花孔_" + Fmt(inp.W) + "x" + Fmt(inp.H) + ".dxf";
-            return "盖板花孔_L" + Fmt(inp.Ob) + "x" + Fmt(inp.Ol) + ".dxf";
+            if (!inp.LShape) return "超市购物台_" + Fmt(inp.W) + "x" + Fmt(inp.H) + ".dxf";
+            return "超市购物台_L" + Fmt(inp.Ob) + "x" + Fmt(inp.Ol) + ".dxf";
         }
 
         public static void Save(Result r, Settings s, string path)
