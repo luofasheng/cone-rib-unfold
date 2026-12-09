@@ -199,7 +199,7 @@ namespace Sheet
 
         /// <summary>
         /// extraLayers 为 null 时图层表与原来完全一致（0 / 1 / TEXT / LOGO）。
-        /// 普通圆锥用它追加图层 2（门板刻线），不改变盖板花孔已经写出的字节。
+        /// 普通圆锥用它追加图层 2（门板刻线），不改变超市购物台已经写出的字节。
         /// </summary>
         public static string Build(IList<Piece> pieces, bool textOn, string markLayer, bool logoOn, string[] extraLayers)
         {

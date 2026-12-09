@@ -11,7 +11,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyTitle>FS钣金展开</AssemblyTitle>
     <Product>FS钣金展开</Product>
-    <AssemblyDescription>FS钣金展开：压筋圆锥、烧烤炉、盖板花孔、普通圆锥。盖板花孔和普通圆锥导出 AutoCAD 2000 DXF，其余模块仍为 DXF R12</AssemblyDescription>
+    <AssemblyDescription>FS钣金展开：压筋圆锥、烧烤炉、超市购物台、普通圆锥。超市购物台和普通圆锥导出 AutoCAD 2000 DXF，其余模块仍为 DXF R12</AssemblyDescription>
     <Version>5.2.0</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
