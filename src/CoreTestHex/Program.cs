@@ -121,6 +121,7 @@ class Program
         Expect(dxf.Contains("ANSI_936"), "GBK");
         Expect(dxf.Contains("150%%d"), "angle text");
         Expect(!dxf.Contains("DBX") && !dxf.Contains("×"), "no qty / dbx");
+        Expect(DxfSideTextOuter(fn), "dxf side text on outer half");
         File.WriteAllText(Path.Combine(dir, "验收.txt"), Model.Report(r, i) + Model.DiffText(r), Encoding.UTF8);
     }
 
@@ -196,7 +197,11 @@ class Program
             Expect(EarsPerp(outline, r.BendLen, r.EarW), "n" + n + " ears perp");
             Expect(SideLabelInside(r, Find(r, "门左"), r.SideFlatTop, r.FaceH), "n" + n + " left strip label");
             Expect(SideLabelInside(r, Find(r, "门右"), r.SideFlatTop, r.FaceH), "n" + n + " right strip label");
-            Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
+            double ang = 180.0 - 180.0 / n;
+            Expect(Near(r.AngleDeg, ang, 1e-9), "n" + n + " angle " + r.AngleDeg);
+            string path = Path.Combine(dir, Model.FileName(i, r));
+            Model.Save(r, new Settings(), path);
+            Expect(DxfSideTextOuter(path), "dxf n" + n + " side text outer");
             Console.WriteLine("n" + n + " 耳朵宽 " + Model.Fmt(r.EarW) + "  角度 " + Model.Fmt(r.AngleDeg));
         }
         Inputs cut = new Inputs(); cut.N = 8; cut.Corner = 80;
@@ -485,20 +490,10 @@ class Program
     static bool SideLabelInside(Result r, Piece p, double flatLen, double faceH)
     {
         if (p == null) return false;
-        double fa = 0, fb = 0, inner = double.NaN;
-        bool flat = false;
-        EachSeg(p, delegate(double x1, double y1, double x2, double y2)
-        {
-            double dx = x2 - x1, dy = y2 - y1, len = Math.Sqrt(dx * dx + dy * dy);
-            if (Math.Abs(len - flatLen) < 1e-3 && Math.Abs(dy) < 0.05 && Math.Abs((y1 + y2) / 2.0 - faceH) < 0.2)
-            { fa = x1; fb = x2; flat = true; }
-            if (Math.Abs(dx) < 1e-4 && Math.Abs(Math.Abs(dy) - faceH) < 0.05) inner = x1;
-        });
-        if (!flat || double.IsNaN(inner)) return false;
-        double outer = Math.Abs(fa - inner) > Math.Abs(fb - inner) ? fa : fb;
-        double lo = Math.Min(outer, inner), hi = Math.Max(outer, inner);
         double wx0, wx1;
         WorldX(p, out wx0, out wx1);
+        double mid = (wx0 + wx1) / 2.0;
+        bool leftStrip = p.Group == "门左";
         Note hit = null;
         int count = 0;
         foreach (Note note in r.Notes)
@@ -510,13 +505,62 @@ class Program
         if (count != 1 || hit == null) return false;
         string shown = (hit.Text ?? "").Replace("%%d", "°").Replace("%%D", "°");
         double w = Math.Max(1, shown.Length) * hit.H * 0.8;
-        double tx0 = hit.X - p.OffX;
-        double tx1 = tx0 + w;
-        double yTop = hit.Y - p.OffY + hit.H;
-        bool inside = tx0 > lo + 0.5 && tx1 < hi - 0.5;
-        bool atOuter = Math.Abs((outer < inner ? tx0 : tx1) - outer) < 6;
-        bool belowEdge = yTop < faceH - 2.5;
-        return inside && atOuter && belowEdge;
+        bool outer = leftStrip ? hit.X < mid : hit.X > mid;
+        bool inside = hit.X > wx0 + 0.5 && hit.X + w < wx1 - 0.5;
+        return outer && inside;
+    }
+
+    /// <summary>从写出的 DXF 读 TEXT 的 x，侧条的字必须落在该片靠外的一半。</summary>
+    static bool DxfSideTextOuter(string path)
+    {
+        string[] lines = File.ReadAllLines(path, Encoding.GetEncoding(936));
+        List<double[]> boxes = new List<double[]>();
+        List<double> texts = new List<double>();
+        for (int i = 0; i + 1 < lines.Length; i++)
+        {
+            if (lines[i].Trim() != "0") continue;
+            string kind = lines[i + 1].Trim();
+            if (kind != "LWPOLYLINE" && kind != "TEXT") continue;
+            double minX = double.MaxValue, maxX = double.MinValue, tx = double.NaN;
+            bool isText = kind == "TEXT";
+            string val = "";
+            for (int j = i + 2; j + 1 < lines.Length; j += 2)
+            {
+                if (lines[j].Trim() == "0") break;
+                string code = lines[j].Trim();
+                string v = lines[j + 1].Trim();
+                double num;
+                if ((code == "10" || code == "11") && double.TryParse(v, NumberStyles.Float, IC, out num))
+                {
+                    if (isText && code == "10") tx = num;
+                    if (!isText)
+                    {
+                        if (num < minX) minX = num;
+                        if (num > maxX) maxX = num;
+                    }
+                }
+                if (isText && code == "1") val = v;
+            }
+            if (!isText && maxX > minX && maxX - minX > 80 && maxX - minX < 630)
+                boxes.Add(new double[] { minX, maxX });
+            if (isText && val.IndexOf("%%d") >= 0 && !double.IsNaN(tx)) texts.Add(tx);
+        }
+        if (boxes.Count < 2) { Console.WriteLine("dxf side boxes " + boxes.Count); return false; }
+        boxes.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); });
+        double[] left = boxes[0], right = boxes[boxes.Count - 1];
+        double leftTx = double.NaN, rightTx = double.NaN;
+        foreach (double tx in texts)
+        {
+            if (tx > left[0] - 1 && tx < left[1] + 1) leftTx = tx;
+            if (tx > right[0] - 1 && tx < right[1] + 1) rightTx = tx;
+        }
+        double lmid = (left[0] + left[1]) / 2.0, rmid = (right[0] + right[1]) / 2.0;
+        bool ok = !double.IsNaN(leftTx) && leftTx < lmid && leftTx > left[0]
+            && !double.IsNaN(rightTx) && rightTx > rmid && rightTx < right[1];
+        if (!ok)
+            Console.WriteLine("dxf left " + left[0] + ".." + left[1] + " text " + leftTx
+                + " right " + right[0] + ".." + right[1] + " text " + rightTx);
+        return ok;
     }
 
     static double SegLen(Pt a, Pt b)

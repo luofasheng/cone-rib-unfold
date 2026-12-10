@@ -240,25 +240,72 @@ namespace HexFrustum
             notes.Add(new Pending { Piece = index, X = xR - w - 4, Y = y, H = h });
         }
 
-        /// <summary>侧条只在靠耳朵的上角写一个字，放在该角内侧，不画到耳朵上，也不越过内边。</summary>
-        static void PutSideAngle(List<Pending> notes, int index, double outerX, double innerX, double yTop, double h, string text)
+        /// <summary>
+        /// 侧条只在靠耳朵的外上角写一个字。外上角是耳朵外尖，不是靠近中片的耳根。
+        /// 字从外尖往板内放，整段落在耳朵轮廓里面，插入点在这片的靠外一半。
+        /// </summary>
+        static void PutSideAngle(List<Pending> notes, int index, Piece piece, Ear ear, bool leftSide, double h, string text)
         {
+            double minX = double.MaxValue, maxX = double.MinValue;
+            foreach (Seg s in piece.Segs)
+            {
+                double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
+                s.Expand(ref a, ref b, ref c, ref d);
+                if (a > c) continue;
+                if (a < minX) minX = a;
+                if (c > maxX) maxX = c;
+            }
+            double mid = (minX + maxX) / 2.0;
             string shown = (text ?? "").Replace("%%d", "°").Replace("%%D", "°");
             int chars = Math.Max(1, shown.Length);
-            double span = Math.Abs(innerX - outerX);
-            double inset = 4, gap = 3;
-            double usable = span - inset - gap;
-            double hUse = h;
-            if (usable > 6)
+            double lo = Math.Min(ear.T2.X, ear.T0.X), hi = Math.Max(ear.T2.X, ear.T0.X);
+            double hUse = h, x = 0, y = 0;
+            bool placed = false;
+            for (int k = 0; k < 14; k++)
             {
-                double hFit = usable / (chars * 0.8);
-                if (hFit < hUse) hUse = hFit;
+                double w = chars * hUse * 0.8;
+                double x0 = leftSide ? ear.T2.X + 3 : ear.T2.X - 3 - w;
+                double x1 = x0 + w;
+                bool outerHalf = leftSide ? x0 < mid : x0 > mid;
+                bool onEar = x0 > lo + 1 && x1 < hi - 1;
+                double y0e, y1e;
+                bool e0 = EarTopY(ear, x0, out y0e), e1 = EarTopY(ear, x1, out y1e);
+                if (outerHalf && onEar && e0 && e1)
+                {
+                    x = x0;
+                    y = Math.Min(y0e, y1e) - 3 - hUse;
+                    placed = true;
+                    break;
+                }
+                hUse *= 0.82;
+                if (hUse < 5) break;
             }
-            if (hUse < 6) hUse = 6;
-            double w = chars * hUse * 0.8;
-            double y = yTop - hUse - 4;
-            double x = outerX < innerX ? outerX + inset : outerX - inset - w;
+            if (!placed)
+            {
+                hUse = Math.Max(5, hUse);
+                double w = chars * hUse * 0.8;
+                x = leftSide ? Math.Min(ear.T2.X + 3, mid - 1) : Math.Max(mid + 1, ear.T2.X - 3 - w);
+                y = Math.Min(ear.T2.Y, ear.T1.Y) - 3 - hUse;
+            }
             notes.Add(new Pending { Piece = index, X = x, Y = y, H = hUse });
+        }
+
+        static bool EarTopY(Ear ear, double x, out double y)
+        {
+            if (SegY(ear.T2, ear.T1, x, out y)) return true;
+            if (SegY(ear.T1, ear.T0, x, out y)) return true;
+            return false;
+        }
+
+        static bool SegY(Pt a, Pt b, double x, out double y)
+        {
+            y = 0;
+            double dx = b.X - a.X;
+            if (Math.Abs(dx) < 1e-9) return false;
+            double t = (x - a.X) / dx;
+            if (t < -0.05 || t > 1.05) return false;
+            y = a.Y + t * (b.Y - a.Y);
+            return true;
         }
 
         static void Polygon(List<Pt> dst, double across, int n)
@@ -423,7 +470,7 @@ namespace HexFrustum
             Piece doorL = Side(left, true, centers, L, raise, outer, inner, cutX, withEar, s, tickOff);
             doorL.Group = "门左"; doorL.Name = "门左";
             int iL = r.Pieces.Count;
-            if (s.angleOn) PutSideAngle(pend, iL, left.T0.X, -cutX + s.sideHemA + s.sideHemB, L, s.angleH, ang);
+            if (s.angleOn) PutSideAngle(pend, iL, doorL, left, true, s.angleH, ang);
             r.Pieces.Add(doorL);
 
             Piece mid = Middle(centers, L, raise, outer, inner, useHalf, s, tickOff);
@@ -435,7 +482,7 @@ namespace HexFrustum
             Piece doorR = Side(right, false, centers, L, raise, outer, inner, cutX, withEar, s, tickOff);
             doorR.Group = "门右"; doorR.Name = "门右";
             int iR = r.Pieces.Count;
-            if (s.angleOn) PutSideAngle(pend, iR, right.T0.X, cutX - s.sideHemA - s.sideHemB, L, s.angleH, ang);
+            if (s.angleOn) PutSideAngle(pend, iR, doorR, right, false, s.angleH, ang);
             r.Pieces.Add(doorR);
 
             Place(r.Pieces, Math.Max(0, s.doorGap), Math.Max(0, s.layoutGap));
