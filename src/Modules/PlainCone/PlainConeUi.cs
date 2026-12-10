@@ -148,13 +148,44 @@ namespace PlainCone
             double sag = R - Math.Sqrt(Math.Max(0, R * R - (len / 2) * (len / 2)));
             if (Math.Abs(theta) > Math.PI) sag = 2 * R - sag;
             double sgn = bul < 0 ? 1 : -1;
-            double cx = mx + nx * (R - sag) * sgn;
-            double cy = my + ny * (R - sag) * sgn;
+            // 弓高在弦的凸侧，圆心在对面。和弓高同一侧时，扁弧会绕着错误的圆心画出去。
+            double cx = mx - nx * (R - sag) * sgn;
+            double cy = my - ny * (R - sag) * sgn;
             if (Math.Abs(Math.Abs(bul) - 1) < 1e-6) { cx = mx; cy = my; }
-            float pcx = (float)(ox + (cx + dx) * sc), pcy = (float)(oy - (cy + dy) * sc), pr = (float)(R * sc);
-            if (pr < 0.4f) return;
             double a0 = Math.Atan2(a.Y - cy, a.X - cx);
-            g.DrawArc(pen, pcx - pr, pcy - pr, 2 * pr, 2 * pr, (float)(-a0 * 180 / Math.PI), (float)(-theta * 180 / Math.PI));
+            // Graphics.DrawArc 要画整圆的外接矩形。半径上千像素时扁弧会画飞，改成按像素误差折线。
+            double radiusPx = Math.Abs(R * sc);
+            double maxStep = 0.25;
+            if (radiusPx > 1)
+            {
+                double step = Math.Sqrt(4.0 / radiusPx);
+                if (step < maxStep) maxStep = step;
+                if (maxStep < 0.01) maxStep = 0.01;
+            }
+            int steps = (int)Math.Ceiling(Math.Abs(theta) / maxStep);
+            if (steps < 2) steps = 2;
+            if (steps > 360) steps = 360;
+            float px = (float)(ox + (a.X + dx) * sc);
+            float py = (float)(oy - (a.Y + dy) * sc);
+            for (int i = 1; i <= steps; i++)
+            {
+                float qx, qy;
+                if (i == steps)
+                {
+                    qx = (float)(ox + (b.X + dx) * sc);
+                    qy = (float)(oy - (b.Y + dy) * sc);
+                }
+                else
+                {
+                    double t = a0 + theta * i / (double)steps;
+                    double x = cx + R * Math.Cos(t);
+                    double y = cy + R * Math.Sin(t);
+                    qx = (float)(ox + (x + dx) * sc);
+                    qy = (float)(oy - (y + dy) * sc);
+                }
+                g.DrawLine(pen, px, py, qx, qy);
+                px = qx; py = qy;
+            }
         }
     }
 
