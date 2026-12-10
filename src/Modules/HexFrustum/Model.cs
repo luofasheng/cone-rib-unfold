@@ -1,6 +1,5 @@
 // 六边锥台 / 直筒。对边 = 平边到平边（内切圆直径），垂直高按输入重算斜高。
-// 耳朵宽不随边数变：角切 × sin(60°)。角切 100 时是 86.60254，和样板六边一致。
-// 角切改了之后耳朵宽跟不跟着变，用户没说，先按跟着变，待确认。
+// 耳朵宽不随边数变：角切 × sin(60°)。角切 100 时是 86.60254。角切改了，耳朵宽跟着变。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -108,7 +107,7 @@ namespace HexFrustum
         class Pending
         {
             public int Piece;
-            public double X, Y;
+            public double X, Y, H;
         }
 
         static Seg Close(Poly poly)
@@ -234,26 +233,32 @@ namespace HexFrustum
 
         static void PutAngles(List<Pending> notes, int index, double xL, double xR, double yTop, double h, string text)
         {
-            // 上口左角、右角各一个，同一高度。侧条上口窄，字往各自的角外侧放，避免叠在同一侧。
+            // 整面、中片：上口左角、右角各一个，字在角的内侧。
             double w = TextW(text, h);
             double y = yTop - h - 4;
-            if (xR - xL >= 2 * w + 12)
+            notes.Add(new Pending { Piece = index, X = xL + 4, Y = y, H = h });
+            notes.Add(new Pending { Piece = index, X = xR - w - 4, Y = y, H = h });
+        }
+
+        /// <summary>侧条只在靠耳朵的上角写一个字，放在该角内侧，不画到耳朵上，也不越过内边。</summary>
+        static void PutSideAngle(List<Pending> notes, int index, double outerX, double innerX, double yTop, double h, string text)
+        {
+            string shown = (text ?? "").Replace("%%d", "°").Replace("%%D", "°");
+            int chars = Math.Max(1, shown.Length);
+            double span = Math.Abs(innerX - outerX);
+            double inset = 4, gap = 3;
+            double usable = span - inset - gap;
+            double hUse = h;
+            if (usable > 6)
             {
-                notes.Add(new Pending { Piece = index, X = xL + 4, Y = y });
-                notes.Add(new Pending { Piece = index, X = xR - w - 4, Y = y });
-                return;
+                double hFit = usable / (chars * 0.8);
+                if (hFit < hUse) hUse = hFit;
             }
-            bool leftIsOuter = Math.Abs(xL) >= Math.Abs(xR);
-            if (leftIsOuter)
-            {
-                notes.Add(new Pending { Piece = index, X = xL - w - 2, Y = y });
-                notes.Add(new Pending { Piece = index, X = xR - w - 2, Y = y });
-            }
-            else
-            {
-                notes.Add(new Pending { Piece = index, X = xL + 2, Y = y });
-                notes.Add(new Pending { Piece = index, X = xR + 2, Y = y });
-            }
+            if (hUse < 6) hUse = 6;
+            double w = chars * hUse * 0.8;
+            double y = yTop - hUse - 4;
+            double x = outerX < innerX ? outerX + inset : outerX - inset - w;
+            notes.Add(new Pending { Piece = index, X = x, Y = y, H = hUse });
         }
 
         static void Polygon(List<Pt> dst, double across, int n)
@@ -418,7 +423,7 @@ namespace HexFrustum
             Piece doorL = Side(left, true, centers, L, raise, outer, inner, cutX, withEar, s, tickOff);
             doorL.Group = "门左"; doorL.Name = "门左";
             int iL = r.Pieces.Count;
-            if (s.angleOn) PutAngles(pend, iL, left.T0.X, -cutX + s.sideHemA + s.sideHemB, L, s.angleH, ang);
+            if (s.angleOn) PutSideAngle(pend, iL, left.T0.X, -cutX + s.sideHemA + s.sideHemB, L, s.angleH, ang);
             r.Pieces.Add(doorL);
 
             Piece mid = Middle(centers, L, raise, outer, inner, useHalf, s, tickOff);
@@ -430,7 +435,7 @@ namespace HexFrustum
             Piece doorR = Side(right, false, centers, L, raise, outer, inner, cutX, withEar, s, tickOff);
             doorR.Group = "门右"; doorR.Name = "门右";
             int iR = r.Pieces.Count;
-            if (s.angleOn) PutAngles(pend, iR, cutX - s.sideHemA - s.sideHemB, right.T0.X, L, s.angleH, ang);
+            if (s.angleOn) PutSideAngle(pend, iR, right.T0.X, cutX - s.sideHemA - s.sideHemB, L, s.angleH, ang);
             r.Pieces.Add(doorR);
 
             Place(r.Pieces, Math.Max(0, s.doorGap), Math.Max(0, s.layoutGap));
@@ -440,7 +445,7 @@ namespace HexFrustum
                 {
                     Piece p = r.Pieces[g.Piece];
                     Note note = new Note();
-                    note.X = g.X + p.OffX; note.Y = g.Y + p.OffY; note.H = s.angleH; note.Text = ang; note.Layer = "TEXT";
+                    note.X = g.X + p.OffX; note.Y = g.Y + p.OffY; note.H = g.H > 0 ? g.H : s.angleH; note.Text = ang; note.Layer = "TEXT";
                     r.Notes.Add(note);
                 }
             }
@@ -618,7 +623,7 @@ namespace HexFrustum
             sb.AppendLine("4. 耳朵端部再向外 6、顺棱 1（长 6.0828）。这是高 700 未改图上的整数，用户只确认了耳朵宽。");
             sb.AppendLine("5. 筋台阶 1 mm、中片端部 1.6、侧条 2，上下都朝展开图 +Y（上口朝外，下口朝板内），和样板一致。用户说的是 10-20-10，没有单独说台阶高度和朝向。");
             sb.AppendLine("6. 角度字样板里没有。按用户要求标在每片上口两角，下口不标。字高 " + Fmt(new Settings().angleH) + "，具体离角点多远没有规定。");
-            sb.AppendLine("7. 耳朵宽不随边数变，都是角切×sin(60°)。角切 100 时是 86.60254。角切改了之后跟不跟着变，用户没说，先按跟着变，待确认。奇数边没有平行对边，对边按内切圆直径（中心到平边的两倍），这仍是假设。");
+            sb.AppendLine("7. 耳朵宽不随边数变，都是角切×sin(60°)。角切改了，耳朵宽跟着变。奇数边没有平行对边，对边按内切圆直径（中心到平边的两倍），这仍是假设。");
             sb.AppendLine("8. 筋按面中心对称，展开中心距 = 间距 + (40−24)。中片宽默认 648 并且居中。面上更窄、648 放不下时，把中片收到侧条上口还留 8 mm，状态栏会写。这是假设，不是用户确认的。");
             return sb.ToString();
         }

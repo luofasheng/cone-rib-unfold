@@ -48,7 +48,7 @@ class Program
         Expect(Near(r.UseMid, 648, 1e-9), "mid");
         Expect(Near(r.TickSpan, 56, 1e-9), "tick 56");
         Expect(r.Pieces.Count == 8 && r.FullCount == 5, "8 pieces");
-        Expect(r.Notes.Count == 16, "angles on 8 pieces x 2, got " + r.Notes.Count);
+        Expect(r.Notes.Count == 14, "5 faces x2 + mid x2 + 2 strips x1, got " + r.Notes.Count);
 
         Piece face = Find(r, "整面");
         Seg outline = Outline(face);
@@ -110,8 +110,9 @@ class Program
         Expect(VerticalTicksAt(mid, 10, 25), "mid ticks 10/25");
         Expect(Near(BottomY(side), BottomY(mid), 0.01) && Near(BottomY(doorR), BottomY(mid), 0.01),
             "door bottoms " + BottomY(side) + " " + BottomY(mid) + " " + BottomY(doorR));
-        Expect(LabelsAtCorners(r, side, r.SideFlatTop, r.FaceH, r.AngleDeg), "left strip one label per top corner");
-        Expect(LabelsAtCorners(r, doorR, r.SideFlatTop, r.FaceH, r.AngleDeg), "right strip one label per top corner");
+        Expect(SideLabelInside(r, side, r.SideFlatTop, r.FaceH), "left strip outer label inside");
+        Expect(SideLabelInside(r, doorR, r.SideFlatTop, r.FaceH), "right strip outer label inside");
+        Expect(CountNotes(r, face) == 2 && CountNotes(r, mid) == 2, "full face and middle keep both corners");
 
         string fn = Path.Combine(dir, Model.FileName(i, r));
         Model.Save(r, s, fn);
@@ -193,6 +194,8 @@ class Program
             Expect(HasLen(outline, want, 1e-4), "n" + n + " ear drawn");
             Expect(Mirrored(outline), "n" + n + " mirror");
             Expect(EarsPerp(outline, r.BendLen, r.EarW), "n" + n + " ears perp");
+            Expect(SideLabelInside(r, Find(r, "门左"), r.SideFlatTop, r.FaceH), "n" + n + " left strip label");
+            Expect(SideLabelInside(r, Find(r, "门右"), r.SideFlatTop, r.FaceH), "n" + n + " right strip label");
             Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
             Console.WriteLine("n" + n + " 耳朵宽 " + Model.Fmt(r.EarW) + "  角度 " + Model.Fmt(r.AngleDeg));
         }
@@ -469,8 +472,19 @@ class Program
         return best;
     }
 
-    static bool LabelsAtCorners(Result r, Piece p, double flatLen, double faceH, double angleDeg)
+    static int CountNotes(Result r, Piece p)
     {
+        double wx0, wx1;
+        WorldX(p, out wx0, out wx1);
+        int n = 0;
+        foreach (Note note in r.Notes)
+            if (note.X >= wx0 - 2 && note.X <= wx1 + 2) n++;
+        return n;
+    }
+
+    static bool SideLabelInside(Result r, Piece p, double flatLen, double faceH)
+    {
+        if (p == null) return false;
         double fa = 0, fb = 0, inner = double.NaN;
         bool flat = false;
         EachSeg(p, delegate(double x1, double y1, double x2, double y2)
@@ -482,20 +496,27 @@ class Program
         });
         if (!flat || double.IsNaN(inner)) return false;
         double outer = Math.Abs(fa - inner) > Math.Abs(fb - inner) ? fa : fb;
-        double leftC = Math.Min(outer, inner), rightC = Math.Max(outer, inner);
+        double lo = Math.Min(outer, inner), hi = Math.Max(outer, inner);
         double wx0, wx1;
         WorldX(p, out wx0, out wx1);
-        List<Note> ns = new List<Note>();
-        foreach (Note n in r.Notes)
-            if (n.X >= wx0 - 2 && n.X <= wx1 + 2) ns.Add(n);
-        if (ns.Count != 2 || Math.Abs(ns[0].Y - ns[1].Y) > 0.01) return false;
-        double w = (((int)Math.Round(angleDeg)).ToString(IC) + "°").Length * 14 * 0.8;
-        double nL = Math.Min(ns[0].X, ns[1].X) - p.OffX;
-        double nR = Math.Max(ns[0].X, ns[1].X) - p.OffX;
-        bool leftHit = Math.Abs(nL - leftC) < 3 || Math.Abs(nL + w - leftC) < 3;
-        bool rightHit = Math.Abs(nR - rightC) < 3 || Math.Abs(nR + w - rightC) < 3;
-        double mid = (leftC + rightC) / 2.0;
-        return leftHit && rightHit && nL < mid && nR + w > mid;
+        Note hit = null;
+        int count = 0;
+        foreach (Note note in r.Notes)
+        {
+            if (note.X < wx0 - 2 || note.X > wx1 + 2) continue;
+            count++;
+            hit = note;
+        }
+        if (count != 1 || hit == null) return false;
+        string shown = (hit.Text ?? "").Replace("%%d", "°").Replace("%%D", "°");
+        double w = Math.Max(1, shown.Length) * hit.H * 0.8;
+        double tx0 = hit.X - p.OffX;
+        double tx1 = tx0 + w;
+        double yTop = hit.Y - p.OffY + hit.H;
+        bool inside = tx0 > lo + 0.5 && tx1 < hi - 0.5;
+        bool atOuter = Math.Abs((outer < inner ? tx0 : tx1) - outer) < 6;
+        bool belowEdge = yTop < faceH - 2.5;
+        return inside && atOuter && belowEdge;
     }
 
     static double SegLen(Pt a, Pt b)

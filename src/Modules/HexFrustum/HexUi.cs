@@ -117,7 +117,18 @@ namespace HexFrustum
         {
             foreach (Piece p in list)
             {
-                if (n.X >= p.OffX - 30 && n.X <= p.OffX + p.W + 30 && n.Y >= p.OffY - 40 && n.Y <= p.OffY + p.H + 20)
+                double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+                foreach (Seg s in p.Segs)
+                {
+                    double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
+                    s.Expand(ref a, ref b, ref c, ref d);
+                    if (a > c) continue;
+                    if (a + p.OffX < x0) x0 = a + p.OffX;
+                    if (b + p.OffY < y0) y0 = b + p.OffY;
+                    if (c + p.OffX > x1) x1 = c + p.OffX;
+                    if (d + p.OffY > y1) y1 = d + p.OffY;
+                }
+                if (n.X >= x0 - 8 && n.X <= x1 + 4 && n.Y >= y0 - 8 && n.Y <= y1 + 4)
                     return true;
             }
             return false;
@@ -481,7 +492,7 @@ namespace HexFrustum
                 "直筒上下口一样大，只填一个对边，每面是长方形。直筒的压筋刻线不往外偏 8，大小头才偏。\n\n" +
                 "每个面一块。默认六边：5 个整面，1 个开门面拆成左条、中片、右条，间隔 3 mm。中片宽默认 648。离顶边 150 有切断线，线上方开控制器口 55×85。\n" +
                 "筋压好后口宽 24，展开画成 10-20-10，共 40。刻线在筋中心两侧，大小头间距 56，长 20。默认每面 3 条、间距 150，按面中心对称。\n" +
-                "每个角切掉 100。耳朵宽不随边数变，都是角切 × sin(60°)，角切 100 时是 86.6。角切改了之后耳朵宽先跟着变，这一点还没确认。\n" +
+                "每个角切掉 100。耳朵宽不随边数变，都是角切 × sin(60°)，角切改了耳朵宽跟着变。角切 100 时是 86.6。\n" +
                 "折弯角度 = 180° − 180°/边数，六边 150°，只标在每片上口两角。\n\n" +
                 "边数可以改。奇数边没有真正平行的两条边，对边按内切圆直径理解。中片在更窄的面上放不下时会收窄，状态栏会写。\n" +
                 "DXF 为 AutoCAD 2000（AC1015，GBK）。图层 1 是轮廓、孔、切断线和刻线，TEXT 是角度字，切割时不要选 TEXT。\n" +
