@@ -62,6 +62,9 @@ class Program
         Expect(HasLen(outline, Math.Sqrt(10 * 10 + 1), 1e-4), "rib slope");
         Expect(CountGroup(r, "整面") == 5, "five full");
         Expect(SameShape(FindAll(r, "整面")), "full faces identical");
+        Expect(Mirrored(outline), "full face mirror");
+        Expect(EarsPerp(outline, r.BendLen, r.EarW), "both ears perpendicular");
+        Expect(EarLifts(outline, r.HalfBot), "right ear lifts, not drops");
 
         Piece mid = Find(r, "门中");
         Seg midOut = Outline(mid);
@@ -104,6 +107,10 @@ class Program
         Expect(Near(m0 - l1, 3, 0.02) && Near(r0 - m1, 3, 0.02), "door gap " + (m0 - l1) + " " + (r0 - m1));
         Expect(VerticalTicksAt(side, 15, 35), "side ticks 15/35");
         Expect(VerticalTicksAt(mid, 10, 25), "mid ticks 10/25");
+        Expect(Near(BottomY(side), BottomY(mid), 0.01) && Near(BottomY(doorR), BottomY(mid), 0.01),
+            "door bottoms " + BottomY(side) + " " + BottomY(mid) + " " + BottomY(doorR));
+        Expect(LabelsAtCorners(r, side, r.SideFlatTop, r.FaceH, r.AngleDeg), "left strip one label per top corner");
+        Expect(LabelsAtCorners(r, doorR, r.SideFlatTop, r.FaceH, r.AngleDeg), "right strip one label per top corner");
 
         string fn = Path.Combine(dir, Model.FileName(i, r));
         Model.Save(r, s, fn);
@@ -123,6 +130,9 @@ class Program
         if (!r.Ok) return;
         Expect(Near(r.FaceH, 690, 1e-9), "tube height");
         Expect(Near(r.Run, 0, 1e-9), "no run");
+        Piece tubeFace = Find(r, "整面");
+        Expect(Mirrored(Outline(tubeFace)), "tube mirror");
+        Expect(EarsPerp(Outline(tubeFace), r.BendLen, r.EarW), "tube ears perpendicular");
         Expect(Near(r.TickSpan, 40, 1e-9), "ticks at rib edge, span 40 not 56");
         Expect(Near(r.SideFlatBot, r.SideFlatTop, 1e-6), "rectangle sides");
         Expect(Near(r.EndFlatBot, r.EndFlatTop, 1e-6), "rectangle ends");
@@ -358,6 +368,117 @@ class Program
             if (Math.Abs(Math.Sqrt(dx * dx + dy * dy) - want) <= tol) n++;
         }
         return n;
+    }
+
+    static bool Mirrored(Seg outline)
+    {
+        if (outline == null) return false;
+        int n = outline.P.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Pt p = outline.P[i];
+            bool found = false;
+            for (int j = 0; j < n; j++)
+            {
+                Pt q = outline.P[j];
+                if (Math.Abs(p.X + q.X) < 1e-4 && Math.Abs(p.Y - q.Y) < 1e-4) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return n > 4;
+    }
+
+    static bool EarsPerp(Seg outline, double bendLen, double earW)
+    {
+        if (outline == null) return false;
+        int n = outline.P.Count, ears = 0, ok = 0;
+        for (int i = 0; i < n; i++)
+        {
+            Pt a = outline.P[i], b = outline.P[(i + 1) % n];
+            double len = SegLen(a, b);
+            if (Math.Abs(len - earW) > 1e-3) continue;
+            ears++;
+            double side = (a.X + b.X) / 2.0;
+            bool perp = false;
+            for (int j = 0; j < n; j++)
+            {
+                Pt c = outline.P[j], d = outline.P[(j + 1) % n];
+                double bl = SegLen(c, d);
+                if (Math.Abs(bl - bendLen) > 1e-3) continue;
+                double bside = (c.X + d.X) / 2.0;
+                if (side * bside <= 0) continue;
+                double dot = (b.X - a.X) * (d.X - c.X) + (b.Y - a.Y) * (d.Y - c.Y);
+                if (Math.Abs(dot) / (len * bl) < 1e-6) { perp = true; break; }
+            }
+            if (perp) ok++;
+        }
+        return ears == 4 && ok == 4;
+    }
+
+    static bool EarLifts(Seg outline, double halfBot)
+    {
+        bool lifted = false, dropped = false;
+        int n = outline.P.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Pt p = outline.P[i];
+            if (p.X > halfBot + 1 && p.Y > 4) lifted = true;
+            if (p.X > 0 && p.Y < -0.05) dropped = true;
+        }
+        return lifted && !dropped;
+    }
+
+    static double BottomY(Piece p)
+    {
+        double best = double.MaxValue;
+        EachSeg(p, delegate(double x1, double y1, double x2, double y2)
+        {
+            if (Math.Abs(y1 - y2) > 0.05) return;
+            if (Math.Abs(x1 - x2) < 30) return;
+            double y = (y1 + y2) / 2.0 + p.OffY;
+            if (y < best) best = y;
+        });
+        return best;
+    }
+
+    static bool LabelsAtCorners(Result r, Piece p, double flatLen, double faceH, double angleDeg)
+    {
+        double fa = 0, fb = 0, inner = double.NaN;
+        bool flat = false;
+        EachSeg(p, delegate(double x1, double y1, double x2, double y2)
+        {
+            double dx = x2 - x1, dy = y2 - y1, len = Math.Sqrt(dx * dx + dy * dy);
+            if (Math.Abs(len - flatLen) < 1e-3 && Math.Abs(dy) < 0.05 && Math.Abs((y1 + y2) / 2.0 - faceH) < 0.2)
+            { fa = x1; fb = x2; flat = true; }
+            if (Math.Abs(dx) < 1e-4 && Math.Abs(Math.Abs(dy) - faceH) < 0.05) inner = x1;
+        });
+        if (!flat || double.IsNaN(inner)) return false;
+        double outer = Math.Abs(fa - inner) > Math.Abs(fb - inner) ? fa : fb;
+        double leftC = Math.Min(outer, inner), rightC = Math.Max(outer, inner);
+        double wx0, wx1;
+        WorldX(p, out wx0, out wx1);
+        List<Note> ns = new List<Note>();
+        foreach (Note n in r.Notes)
+            if (n.X >= wx0 - 2 && n.X <= wx1 + 2) ns.Add(n);
+        if (ns.Count != 2 || Math.Abs(ns[0].Y - ns[1].Y) > 0.01) return false;
+        double w = (((int)Math.Round(angleDeg)).ToString(IC) + "°").Length * 14 * 0.8;
+        double nL = Math.Min(ns[0].X, ns[1].X) - p.OffX;
+        double nR = Math.Max(ns[0].X, ns[1].X) - p.OffX;
+        bool leftHit = Math.Abs(nL - leftC) < 3 || Math.Abs(nL + w - leftC) < 3;
+        bool rightHit = Math.Abs(nR - rightC) < 3 || Math.Abs(nR + w - rightC) < 3;
+        double mid = (leftC + rightC) / 2.0;
+        return leftHit && rightHit && nL < mid && nR + w > mid;
+    }
+
+    static double SegLen(Pt a, Pt b)
+    {
+        double dx = a.X - b.X, dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    static bool SamePt(Pt a, Pt b)
+    {
+        return Math.Abs(a.X - b.X) < 1e-4 && Math.Abs(a.Y - b.Y) < 1e-4;
     }
 
     static bool Near(double a, double b, double tol) { return Math.Abs(a - b) <= tol; }

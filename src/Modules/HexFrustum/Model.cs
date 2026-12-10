@@ -159,16 +159,18 @@ namespace HexFrustum
 
         static Ear MakeEar(double halfBot, double halfTop, double L, double earW, double tipOut, double tipAlong, bool left)
         {
-            double run = halfBot - halfTop;
-            double le = Math.Sqrt(L * L + run * run);
-            double ux = le < 1e-9 ? 0 : run / le;
-            double uy = le < 1e-9 ? 1 : L / le;
-            double ox = left ? -uy : uy;
-            double oy = left ? ux : -ux;
             Ear e = new Ear();
             double sx = left ? -1 : 1;
             e.B0 = new Pt(sx * halfBot, 0);
             e.T0 = new Pt(sx * halfTop, L);
+            // 棱线从下口走到上口。右边这条是朝中心收的，方向和左边相反。
+            double dx = e.T0.X - e.B0.X, dy = e.T0.Y - e.B0.Y;
+            double le = Math.Sqrt(dx * dx + dy * dy);
+            double ux = le < 1e-9 ? 0 : dx / le;
+            double uy = le < 1e-9 ? 1 : dy / le;
+            // 耳边垂直于这条棱，朝板外。两个法向里取 x 朝外的那个，这样渐缩时下口耳朵是抬起来的，不是掉下去。
+            double ox = -uy, oy = ux;
+            if (ox * sx < 0) { ox = uy; oy = -ux; }
             e.B1 = new Pt(e.B0.X + ox * earW, e.B0.Y + oy * earW);
             e.T1 = new Pt(e.T0.X + ox * earW, e.T0.Y + oy * earW);
             double tx = ux * tipAlong + ox * tipOut;
@@ -232,17 +234,25 @@ namespace HexFrustum
 
         static void PutAngles(List<Pending> notes, int index, double xL, double xR, double yTop, double h, string text)
         {
+            // 上口左角、右角各一个，同一高度。侧条上口窄，字往各自的角外侧放，避免叠在同一侧。
             double w = TextW(text, h);
             double y = yTop - h - 4;
-            if (xR - xL >= 2 * w + 16)
+            if (xR - xL >= 2 * w + 12)
             {
                 notes.Add(new Pending { Piece = index, X = xL + 4, Y = y });
                 notes.Add(new Pending { Piece = index, X = xR - w - 4, Y = y });
+                return;
+            }
+            bool leftIsOuter = Math.Abs(xL) >= Math.Abs(xR);
+            if (leftIsOuter)
+            {
+                notes.Add(new Pending { Piece = index, X = xL - w - 2, Y = y });
+                notes.Add(new Pending { Piece = index, X = xR - w - 2, Y = y });
             }
             else
             {
                 notes.Add(new Pending { Piece = index, X = xL + 2, Y = y });
-                notes.Add(new Pending { Piece = index, X = Math.Max(xL + 2, xR - w - 2), Y = y - h - 2 });
+                notes.Add(new Pending { Piece = index, X = xR + 2, Y = y });
             }
         }
 
