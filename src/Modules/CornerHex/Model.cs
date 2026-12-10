@@ -25,7 +25,9 @@ namespace CornerHex
         public double ctrlH = 88;
         public double panelW = 450;       // 门板外廓，取样板台阶片，用户没确认
         public double panelH = 550;
-        public double panelCut = 35;      // 四角 45°，直角边长。样板角部占直边 35
+        public double stepRun = 10;       // 台阶 45° 在坐标方向的长度。去掉样板 R1 后是 10
+        public double stepFlat = 15;      // 台阶平台长度。去掉 R1 后是 15
+        public double tickOff = 10;       // 刻线离外轮廓的平行距离。到台阶平台还剩 15
         public double layoutGap = 40;
         public bool textOn = false;
 
@@ -34,7 +36,7 @@ namespace CornerHex
         public static string[] Keys = {
             "hem", "holeDia", "holeFromEnd", "holeFromSide", "tickLen",
             "doorW", "doorH", "ctrlGap", "ctrlW", "ctrlH",
-            "panelW", "panelH", "panelCut", "layoutGap" };
+            "panelW", "panelH", "stepRun", "stepFlat", "tickOff", "layoutGap" };
 
         public double Get(string k) { return (double)typeof(Settings).GetField(k).GetValue(this); }
         public void Set(string k, double v) { typeof(Settings).GetField(k).SetValue(this, v); }
@@ -62,7 +64,7 @@ namespace CornerHex
         public double ColumnW, ColumnH, CapH;
         public double DoorW, DoorH, DoorMarginX, DoorMarginY;
         public double CtrlW, CtrlH, CtrlGap;
-        public double PanelW, PanelH, PanelCut;
+        public double PanelW, PanelH, StepRun, StepFlat, TickOff;
         public double PlanEdge, OuterCornerR;
         public int PlateCount, DoorPlates, Columns, Caps;
     }
@@ -168,9 +170,13 @@ namespace CornerHex
             }
             if (ctrlBottom < -1e-6) { r.Error = "控制器口出了板身下边"; return r; }
             if (!(s.panelW > 1) || !(s.panelH > 1)) { r.Error = "门板尺寸不对"; return r; }
-            if (s.panelCut < 0) { r.Error = "门板切角不能是负数"; return r; }
-            if (s.panelCut * 2 >= s.panelW - 1e-6 || s.panelCut * 2 >= s.panelH - 1e-6)
-            { r.Error = "门板四角切得太多，直边没有了"; return r; }
+            if (!(s.stepRun > 0) || !(s.stepFlat > 0)) { r.Error = "门板台阶的斜边和平台都要大于 0"; return r; }
+            double stepSpan = s.stepRun * 2 + s.stepFlat;
+            if (stepSpan * 2 >= s.panelW - 1e-6 || stepSpan * 2 >= s.panelH - 1e-6)
+            { r.Error = "门板台阶太大，直边没有了"; return r; }
+            if (s.tickOff < 0) { r.Error = "门板刻线间距不能是负数"; return r; }
+            if (s.tickOff > 0 && s.tickOff >= s.stepRun + s.stepFlat - 1e-9)
+            { r.Error = "门板刻线会压到台阶。间距要小于斜边加平台"; return r; }
             if (s.layoutGap < 0) { r.Error = "间距不能是负数"; return r; }
 
             double rad = s.holeDia / 2.0;
@@ -206,7 +212,9 @@ namespace CornerHex
             r.CtrlGap = s.ctrlGap;
             r.PanelW = s.panelW;
             r.PanelH = s.panelH;
-            r.PanelCut = s.panelCut;
+            r.StepRun = s.stepRun;
+            r.StepFlat = s.stepFlat;
+            r.TickOff = s.tickOff;
 
             List<Pt> plan, pink;
             double edge, cornerR;
@@ -452,6 +460,69 @@ namespace CornerHex
             return p;
         }
 
+        /// <summary>
+        /// 门板台阶，四角相同，没有圆弧。
+        /// 样板角上的 R1 是圆角，用户要求不要圆弧。把直线延长到相交：
+        /// 45° 在坐标方向是 10，平台 15，外角到平台 25，直边两端各占 35。
+        /// </summary>
+        static List<Pt> DoorOutline(double w, double h, double run, double flat)
+        {
+            double b = run + flat;
+            double c = run + flat + run;
+            Pt[] raw = {
+                new Pt(c, 0),
+                new Pt(w - c, 0),
+                new Pt(w - b, run),
+                new Pt(w - b, b),
+                new Pt(w - run, b),
+                new Pt(w, c),
+                new Pt(w, h - c),
+                new Pt(w - run, h - b),
+                new Pt(w - b, h - b),
+                new Pt(w - b, h - run),
+                new Pt(w - c, h),
+                new Pt(c, h),
+                new Pt(b, h - run),
+                new Pt(b, h - b),
+                new Pt(run, h - b),
+                new Pt(0, h - c),
+                new Pt(0, c),
+                new Pt(run, b),
+                new Pt(b, b),
+                new Pt(b, run)
+            };
+            List<Pt> pts = new List<Pt>();
+            for (int i = 0; i < raw.Length; i++) pts.Add(raw[i]);
+            return pts;
+        }
+
+        /// <summary>闭合多边形向内等距。逆时针，左侧是板内。</summary>
+        static List<Pt> OffsetIn(List<Pt> pts, double d)
+        {
+            int n = pts.Count;
+            double[] px = new double[n], py = new double[n], dx = new double[n], dy = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                Pt a = pts[i], b = pts[(i + 1) % n];
+                double vx = b.X - a.X, vy = b.Y - a.Y;
+                double len = Math.Sqrt(vx * vx + vy * vy);
+                double nx = -vy / len, ny = vx / len;
+                px[i] = a.X + nx * d;
+                py[i] = a.Y + ny * d;
+                dx[i] = vx;
+                dy[i] = vy;
+            }
+            List<Pt> o = new List<Pt>();
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + n - 1) % n;
+                double det = dx[j] * dy[i] - dy[j] * dx[i];
+                double t = ((px[i] - px[j]) * dy[i] - (py[i] - py[j]) * dx[i]) / det;
+                o.Add(new Pt(px[j] + t * dx[j], py[j] + t * dy[j]));
+            }
+            return o;
+        }
+
         static Piece MakeDoorPanel(Settings s)
         {
             Piece p = new Piece();
@@ -459,28 +530,18 @@ namespace CornerHex
             p.Group = "门板";
             p.W = s.panelW;
             p.H = s.panelH;
-            double c = s.panelCut;
-            Pt[] pts;
-            if (c <= 1e-9)
+            List<Pt> outline = DoorOutline(s.panelW, s.panelH, s.stepRun, s.stepFlat);
+            p.Add(Seg.Poly(outline, null, true, "1"));
+            if (s.tickOff > 1e-9)
             {
-                pts = new Pt[] {
-                    new Pt(0, 0), new Pt(s.panelW, 0), new Pt(s.panelW, s.panelH), new Pt(0, s.panelH)
-                };
+                List<Pt> tick = OffsetIn(outline, s.tickOff);
+                int n = tick.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    Pt a = tick[i], b = tick[(i + 1) % n];
+                    p.Line(a.X, a.Y, b.X, b.Y, "1");
+                }
             }
-            else
-            {
-                pts = new Pt[] {
-                    new Pt(c, 0),
-                    new Pt(s.panelW - c, 0),
-                    new Pt(s.panelW, c),
-                    new Pt(s.panelW, s.panelH - c),
-                    new Pt(s.panelW - c, s.panelH),
-                    new Pt(c, s.panelH),
-                    new Pt(0, s.panelH - c),
-                    new Pt(0, c)
-                };
-            }
-            p.Add(Seg.Poly(pts, null, true, "1"));
             return p;
         }
 
@@ -522,7 +583,8 @@ namespace CornerHex
             sb.AppendLine("控制器口 " + Fmt(r.CtrlW) + " × " + Fmt(r.CtrlH)
                 + "  离门洞右边 " + Fmt(r.CtrlGap) + "  上边和门洞上边对齐");
             sb.AppendLine("门板 " + Fmt(r.PanelW) + " × " + Fmt(r.PanelH)
-                + "  四角 45° 直角边 " + Fmt(r.PanelCut));
+                + "  台阶斜边 " + Fmt(r.StepRun) + "  平台 " + Fmt(r.StepFlat)
+                + "  刻线平行间距 " + Fmt(r.TickOff) + "  无圆弧");
             sb.AppendLine("件数 大板 " + r.PlateCount + "（开门 " + r.DoorPlates + "） 角柱 "
                 + r.Columns + " 封口片 " + r.Caps + " 门板 1");
             return sb.ToString();
@@ -538,7 +600,7 @@ namespace CornerHex
             sb.AppendLine("4. 角柱外平边上两个凹口：103 = 19+20+25+20+19，凹口 20 宽、10 深。用户只确认两侧壁相距 103、侧壁 57、展开宽 297。");
             sb.AppendLine("5. 角柱两端各留 20（297 = 20+257+20）。257 是断面展开，含凹口多走的长度。用户确认的是总宽 297。");
             sb.AppendLine("6. 封口片竖直边 56.668523，总高约 73.989。用户只说底 106、顶 86、斜切 20。斜边水平 10、竖直 10×√3，由这三个数决定。");
-            sb.AppendLine("7. 门板外廓 450×550、45° 切角直角边 35、数量 1。样板那块台阶片的用途和数量用户没确认。见验收里的对照。");
+            sb.AppendLine("7. 门板外廓仍是样板台阶片的 450×550，数量 1。用途用户没单独确认。四角按去掉圆弧后的台阶：斜边投影 10、平台 15。刻线向内平行 10。");
             sb.AppendLine("8. 成品高可以改，默认 680。改了以后板身和角柱一起变高，孔仍离上下边 71。用户没有说高度能不能改。");
             sb.AppendLine("9. 俯视图里每个角两条长 20 的短线。六边样板是 12 条，用途未知，不写入切割 DXF。");
             sb.AppendLine("10. 零件间距 40，只为排开，不照样板摆放。孤立标注 210 对不上任何边，没有使用。不扣板厚。");
@@ -564,7 +626,7 @@ namespace CornerHex
             sb.AppendLine("- 折边 20、四角缺 20×20、孔 φ10、孔离侧边 10、离上下边 71、刻线长 2、角柱刻线位置。");
             sb.AppendLine("- 角柱断面和展开宽 297。用户确认了柱子尺寸固定；凹口分段 19/20/25/10 仍是样板反推的。");
             sb.AppendLine("- 封口片底 106、顶 86、斜切 20。用户确认了封口片固定。每根上下各一块，数量随边数变。");
-            sb.AppendLine("- 门板外廓 450×550、45° 直角边 35、数量 1。六边时也没确认。");
+            sb.AppendLine("- 门板外廓 450×550、台阶 10/15、刻线间距 10、数量 1。外廓和数量仍没单独确认。");
             sb.AppendLine("- 成品高仍单独输入，默认 680。");
             sb.AppendLine("- 俯视预览里每个角仍画两条长 20 的短线，不进 DXF。");
             return sb.ToString();

@@ -78,7 +78,7 @@ namespace CornerHex
                     x0 = Math.Min(x0, a + p.OffX); y0 = Math.Min(y0, b + p.OffY);
                     x1 = Math.Max(x1, c + p.OffX); y1 = Math.Max(y1, d + p.OffY);
                 }
-            string title = Sel == 1 ? "大板（一块开门，五块没有门）" : Sel == 2 ? "角柱（6 根，尺寸不随直径变）" : Sel == 3 ? "封口片（每根上下各一块）" : Sel == 4 ? "门板（四角 45°，尺寸未单独确认）" : "全部零件";
+            string title = Sel == 1 ? "大板（一块开门，五块没有门）" : Sel == 2 ? "角柱（6 根，尺寸不随直径变）" : Sel == 3 ? "封口片（每根上下各一块）" : Sel == 4 ? "门板（四角台阶，向内 10 的刻线）" : "全部零件";
             Legend(g, title + "　" + Res.Summary, Brushes.Navy);
             double sc, ox, oy; Fit(x0, y0, x1, y1, out sc, out ox, out oy);
             using (Pen cut = new Pen(Color.Black, Math.Max(1f, k)))
@@ -169,7 +169,7 @@ namespace CornerHex
         static readonly string[][] Groups = {
             new string[] { "大板和孔", "hem|折边|mm", "holeDia|孔径|mm", "holeFromEnd|孔离上下边|mm", "holeFromSide|孔离侧边|mm", "tickLen|刻线长|mm" },
             new string[] { "门洞", "doorW|门洞宽|mm", "doorH|门洞高|mm", "ctrlGap|控制器口离门洞|mm", "ctrlW|控制器口宽|mm", "ctrlH|控制器口高|mm" },
-            new string[] { "门板（未确认）", "panelW|门板宽|mm", "panelH|门板高|mm", "panelCut|四角45°边长|mm" },
+            new string[] { "门板（未确认）", "panelW|门板宽|mm", "panelH|门板高|mm", "stepRun|台阶斜边|mm", "stepFlat|台阶平台|mm", "tickOff|刻线间距|mm" },
             new string[] { "排版", "layoutGap|零件间距|mm" },
         };
 
@@ -202,7 +202,7 @@ namespace CornerHex
                     cbText = new CheckBox(); cbText.Text = "DXF 写零件名（TEXT 层，切割时不要选这层）"; cbText.AutoSize = true; cbText.Checked = S.textOn;
                     t.Controls.Add(cbText, 0, row); t.SetColumnSpan(cbText, 3); row++;
                     Label note = new Label(); note.AutoSize = true; note.ForeColor = Color.DimGray; note.MaximumSize = new Size(fh * 36, 0);
-                    note.Text = "角柱断面是固定的，不在这里改。门板宽、高和 45° 边长取样板那块台阶片的外廓，用户没有确认这是门板。";
+                    note.Text = "角柱断面是固定的，不在这里改。门板宽高仍是 450×550。台阶斜边 10、平台 15 是样板去掉圆弧后的直线。刻线离外轮廓 10，和台阶之间是 15。";
                     t.Controls.Add(note, 0, row); t.SetColumnSpan(note, 3);
                 }
                 gb.Controls.Add(t); cols.Controls.Add(gb);
@@ -272,7 +272,7 @@ namespace CornerHex
                 + "板身宽按直径、固定角柱和边数重算。六边、直径 2000 时约 852.472。"
                 + "成品高是板身高，上下再各加折边（样板 20，板高 720）。"
                 + "门洞 406×506 居中。控制器口在门洞右边 76，上边对齐，宽 55、高 88。边数改大以后如果这组口放不进板身，会提示，不挪位置。"
-                + "门板四角切 45°。样板那块 450×550 台阶片的用途没有确认，外廓和切角边长在 F2，标了未确认。";
+                + "门板四角是台阶，没有圆弧。斜边投影 10，平台 15。刻线沿四边向内平行 10，跟着台阶走。宽高和这些数在 F2。";
 
             FlowLayoutPanel left = new FlowLayoutPanel();
             left.Dock = DockStyle.Fill; left.AutoScroll = true; left.FlowDirection = FlowDirection.TopDown; left.WrapContents = false; left.Padding = new Padding(4);
@@ -432,7 +432,7 @@ namespace CornerHex
                 "控制器口在门洞右边 76，上边和门洞上边对齐，宽 55、高 88。样板里没画，按这组数画。\n" +
                 "每个角一根角柱，展开宽 297，高随成品高。每根上下各一块封口片：底 106、顶 86、上两角斜切 20。封口片不随直径变。\n" +
                 "柱子上的孔和对应大板折边上的孔对齐。\n\n" +
-                "门板四角切 45°。样板里那块 450×550 的台阶片，用途和数量没有确认。这里按一块门板画，外廓用 450×550，切角直角边用样板角部所占的 35，不画台阶和 R1。\n\n" +
+                "门板四角是台阶，没有圆弧。外廓 450×550。样板台阶片上的 R1 小圆弧按用户要求去掉，直线延长后相交：45° 投影 10，平台 15，平台离外角 25。刻线是单独的线，向内平行 10，到台阶还剩 15。四个角一样。用途和数量仍没单独确认。\n\n" +
                 "DXF 为 AutoCAD 2000（AC1015，GBK）。图层 1 是轮廓、孔、门洞和刻线。重复件逐块画出。参数在 CornerHex.ini。\n" +
                 "无界面导出：FsUnfold.exe --export-corner-hex <文件夹>\n\n" +
                 Model.UnconfirmedNotes() + "\n" + Model.OtherSideNotes(),
