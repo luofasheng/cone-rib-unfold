@@ -1,5 +1,6 @@
 // 普通圆锥展开。直径用外径，母线是外表面母线，不扣板厚。
-// 一个圆锥分 2 片。两侧折边按名义宽度画，不套用压筋圆锥的折弯扣除。
+// 等分数默认 2，整圈圆心角平分，每片相同。两侧折边按名义宽度画，不套用压筋圆锥的折弯扣除。
+// 门和控制器口默认都开。门关掉时，门洞、门板、弯条、竖条和控制器口都不出。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -52,6 +53,9 @@ namespace PlainCone
         public double doorLeft = 120;       // 沿门洞外弧，从左侧接缝射线量
         public double doorBottom = 72;      // 门洞外弧离大口弧的径向距离
         public double ctrlRad = 55, ctrlW = 86, ctrlGap = 100;
+        public int Pieces = 2;             // 等分数，整圈平分
+        public bool DoorOn = true;         // 门（含门洞、门板、弯条、竖条）
+        public bool CtrlOn = true;         // 控制器口；门关掉时这个开关不起作用
         public Inputs Clone() { return (Inputs)MemberwiseClone(); }
     }
 
@@ -64,6 +68,7 @@ namespace PlainCone
         public List<Pt> Plan = new List<Pt>();
         public string Summary = "";
 
+        public int PieceCount;
         public double SmallD, BigD, L, H, Ri, Ro, FullDeg, PieceDeg;
         public double DoorRdo, DoorRdi, DoorAngDeg, DoorOuterArc, DoorInnerArc, TopMargin;
         public double CtrlAngDeg, CtrlInnerArc, CtrlOuterArc, CtrlOuterChord;
@@ -336,104 +341,149 @@ namespace PlainCone
             }
             if (s.flange < 0 || s.notchW < 0 || s.notchL < 0) { r.Error = "折边宽、缺口宽、缺口长不能是负数"; return r; }
             if (L - 2 * s.notchL < 1) { r.Error = "上下缺口太长，母线放不下两侧折边"; return r; }
+            if (inp.Pieces < 1) { r.Error = "等分数必须是大于等于 1 的整数"; return r; }
+            bool doorOn = inp.DoorOn;
+            bool ctrlOn = doorOn && inp.CtrlOn;
             if (s.doorShrink < 0) { r.Error = "门比门口小的量不能是负数"; return r; }
-            if (!(inp.doorRad > s.doorShrink + 1) || !(inp.doorW > s.doorShrink + 1))
-            { r.Error = "门洞太小，减去 " + Fmt(s.doorShrink) + " 之后做不出门"; return r; }
-            if (inp.doorBottom < 0 || inp.doorLeft < 0 || inp.ctrlGap < 0) { r.Error = "边距不能是负数"; return r; }
-            if (!(inp.ctrlRad > 1) || !(inp.ctrlW > 1)) { r.Error = "控制器口尺寸不对"; return r; }
-            if (inp.ctrlRad >= inp.doorRad - 0.5) { r.Error = "控制器口径向必须小于门洞径向"; return r; }
+            if (doorOn)
+            {
+                if (!(inp.doorRad > s.doorShrink + 1) || !(inp.doorW > s.doorShrink + 1))
+                { r.Error = "门洞太小，减去 " + Fmt(s.doorShrink) + " 之后做不出门"; return r; }
+                if (inp.doorBottom < 0 || inp.doorLeft < 0) { r.Error = "边距不能是负数"; return r; }
+                if (ctrlOn)
+                {
+                    if (inp.ctrlGap < 0) { r.Error = "边距不能是负数"; return r; }
+                    if (!(inp.ctrlRad > 1) || !(inp.ctrlW > 1)) { r.Error = "控制器口尺寸不对"; return r; }
+                    if (inp.ctrlRad >= inp.doorRad - 0.5) { r.Error = "控制器口径向必须小于门洞径向"; return r; }
+                }
+            }
 
             double Ri = L * d / (D - d);
             double Ro = Ri + L;
             double full = Math.PI * D / Ro;
-            double phi = full / 2.0;
+            int n = inp.Pieces;
+            // 2 片时用和 5.2.0 相同的除法，保证默认 DXF 逐字节不变。
+            double phi = n == 2 ? full / 2.0 : full / n;
             double aLeft = -Math.PI / 2 - phi / 2.0;
             double aRight = aLeft + phi;
 
-            double Rdo = Ro - inp.doorBottom;
-            double Rdi = Rdo - inp.doorRad;
-            if (Rdi <= Ri + 0.5) { r.Error = "门洞往上超出了小口弧（下边距 + 径向超过母线）"; return r; }
-            if (inp.doorW >= 2 * Rdo - 0.5) { r.Error = "门洞宽大于外弧直径，弦长做不出来"; return r; }
-            double alpha = 2 * Math.Asin(inp.doorW / (2 * Rdo));
-            double aDoorL = aLeft + inp.doorLeft / Rdo;
-            double aDoorR = aDoorL + alpha;
-            if (aDoorL < aLeft - 1e-9 || aDoorR > aRight + 1e-9)
-            { r.Error = "门洞超出这片扇形（左边距从左侧接缝射线沿外弧量）"; return r; }
+            double Rdo = 0, Rdi = 0, alpha = 0, aDoorL = 0, aDoorR = 0, beta = 0, aCtrlL = 0, aCtrlR = 0;
+            if (doorOn)
+            {
+                Rdo = Ro - inp.doorBottom;
+                Rdi = Rdo - inp.doorRad;
+                if (Rdi <= Ri + 0.5) { r.Error = "门洞往上超出了小口弧（下边距 + 径向超过母线）"; return r; }
+                if (inp.doorW >= 2 * Rdo - 0.5) { r.Error = "门洞宽大于外弧直径，弦长做不出来"; return r; }
+                alpha = 2 * Math.Asin(inp.doorW / (2 * Rdo));
+                aDoorL = aLeft + inp.doorLeft / Rdo;
+                aDoorR = aDoorL + alpha;
+                if (aDoorL < aLeft - 1e-9 || aDoorR > aRight + 1e-9)
+                {
+                    r.Error = "等分数 " + n.ToString(IC) + " 时，一片外弧只有 " + Fmt(Rdo * phi)
+                        + " mm，左边距 " + Fmt(inp.doorLeft) + " mm 加上门洞放不进这一片。请减小等分数，或减小左边距、门洞宽。";
+                    return r;
+                }
+                if (ctrlOn)
+                {
+                    if (inp.ctrlW >= 2 * Rdi - 0.5) { r.Error = "控制器口宽大于内弧直径"; return r; }
+                    beta = 2 * Math.Asin(inp.ctrlW / (2 * Rdi));
+                    aCtrlL = aDoorR + inp.ctrlGap / Rdi;
+                    aCtrlR = aCtrlL + beta;
+                    if (aCtrlR > aRight + 1e-9)
+                    {
+                        r.Error = "等分数 " + n.ToString(IC) + " 时，控制器口超出了这一片（沿内弧从门洞右边再量 "
+                            + Fmt(inp.ctrlGap) + " mm）。请减小等分数，或减小左边距、门洞宽、控制器间距。";
+                        return r;
+                    }
+                }
+            }
 
-            if (inp.ctrlW >= 2 * Rdi - 0.5) { r.Error = "控制器口宽大于内弧直径"; return r; }
-            double beta = 2 * Math.Asin(inp.ctrlW / (2 * Rdi));
-            double aCtrlL = aDoorR + inp.ctrlGap / Rdi;
-            double aCtrlR = aCtrlL + beta;
-            if (aCtrlR > aRight + 1e-9)
-            { r.Error = "控制器口超出扇形右边（沿内弧从门洞右边再量 " + Fmt(inp.ctrlGap) + "）"; return r; }
+            double Ru = 0, Rl = 0, sweepIn = 0, sweepOut = 0;
+            double rhoIn = 0, rhoOut = 0, openInnerArc = 0, openOuterArc = 0, plateInnerArc = 0, plateOuterArc = 0;
+            if (doorOn)
+            {
+                double half = s.doorShrink / 2.0;
+                Ru = Rdi + half; Rl = Rdo - half;
+                double dIn = half / Rdi, dOut = half / Rdo;
+                sweepIn = alpha - 2 * dIn; sweepOut = alpha - 2 * dOut;
+                if (sweepIn <= 0.002 || sweepOut <= 0.002) { r.Error = "门两侧各收一半之后没有宽度了"; return r; }
 
-            double half = s.doorShrink / 2.0;
-            double Ru = Rdi + half, Rl = Rdo - half;
-            double dIn = half / Rdi, dOut = half / Rdo;
-            double sweepIn = alpha - 2 * dIn, sweepOut = alpha - 2 * dOut;
-            if (sweepIn <= 0.002 || sweepOut <= 0.002) { r.Error = "门两侧各收一半之后没有宽度了"; return r; }
+                rhoIn = d / 2.0 + dr * ((Rdi - Ri) / L);
+                rhoOut = d / 2.0 + dr * ((Rdo - Ri) / L);
+                openInnerArc = Rdi * alpha;
+                openOuterArc = Rdo * alpha;
+                plateInnerArc = Ru * sweepIn;
+                plateOuterArc = Rl * sweepOut;
 
-            double rhoIn = d / 2.0 + dr * ((Rdi - Ri) / L);
-            double rhoOut = d / 2.0 + dr * ((Rdo - Ri) / L);
-            double openInnerArc = Rdi * alpha;
-            double openOuterArc = Rdo * alpha;
-            double plateInnerArc = Ru * sweepIn;
-            double plateOuterArc = Rl * sweepOut;
+                if (s.openStripW < 1 || s.doorStripW < 1) { r.Error = "弯条宽太小"; return r; }
+                if (s.openLip < 0 || s.openLip > s.openStripW + 1e-9) { r.Error = "门洞弯条弧侧平头不能大于弯条宽"; return r; }
+                if (s.doorStripLip < 0 || s.doorStripLip > s.doorStripW + 1e-9) { r.Error = "门板弯条弧侧平头不能大于弯条宽"; return r; }
+                if (s.stripShoulder < 0) { r.Error = "弯条端部内收不能是负数"; return r; }
+                string stripErr = StripFit(openInnerArc, rhoIn, s.stripShoulder, "门洞上口弯条");
+                if (stripErr == null) stripErr = StripFit(openOuterArc, rhoOut, s.stripShoulder, "门洞下口弯条");
+                if (stripErr == null) stripErr = StripFit(plateInnerArc, rhoIn, s.stripShoulder, "门板上弯条");
+                if (stripErr == null) stripErr = StripFit(plateOuterArc, rhoOut, s.stripShoulder, "门板下弯条");
+                if (stripErr != null) { r.Error = stripErr; return r; }
+                if (s.vertW <= 1) { r.Error = "竖条宽太小"; return r; }
+                if (s.doorLip < 0 || s.tickLen < 0 || s.tickPitch < 0) { r.Error = "门板折边或刻线不能是负数"; return r; }
+            }
 
-            if (s.openStripW < 1 || s.doorStripW < 1) { r.Error = "弯条宽太小"; return r; }
-            if (s.openLip < 0 || s.openLip > s.openStripW + 1e-9) { r.Error = "门洞弯条弧侧平头不能大于弯条宽"; return r; }
-            if (s.doorStripLip < 0 || s.doorStripLip > s.doorStripW + 1e-9) { r.Error = "门板弯条弧侧平头不能大于弯条宽"; return r; }
-            if (s.stripShoulder < 0) { r.Error = "弯条端部内收不能是负数"; return r; }
-            string stripErr = StripFit(openInnerArc, rhoIn, s.stripShoulder, "门洞上口弯条");
-            if (stripErr == null) stripErr = StripFit(openOuterArc, rhoOut, s.stripShoulder, "门洞下口弯条");
-            if (stripErr == null) stripErr = StripFit(plateInnerArc, rhoIn, s.stripShoulder, "门板上弯条");
-            if (stripErr == null) stripErr = StripFit(plateOuterArc, rhoOut, s.stripShoulder, "门板下弯条");
-            if (stripErr != null) { r.Error = stripErr; return r; }
-            if (s.vertW <= 1) { r.Error = "竖条宽太小"; return r; }
-            if (s.doorLip < 0 || s.tickLen < 0 || s.tickPitch < 0) { r.Error = "门板折边或刻线不能是负数"; return r; }
-
+            r.PieceCount = n;
             r.SmallD = d; r.BigD = D; r.L = L; r.H = H; r.Ri = Ri; r.Ro = Ro;
             r.FullDeg = full * 180.0 / Math.PI;
             r.PieceDeg = phi * 180.0 / Math.PI;
-            r.DoorRdo = Rdo; r.DoorRdi = Rdi;
-            r.DoorAngDeg = alpha * 180.0 / Math.PI;
-            r.DoorOuterArc = openOuterArc; r.DoorInnerArc = openInnerArc;
-            r.TopMargin = L - inp.doorBottom - inp.doorRad;
-            r.CtrlAngDeg = beta * 180.0 / Math.PI;
-            r.CtrlInnerArc = Rdi * beta;
-            r.CtrlOuterArc = (Rdi + inp.ctrlRad) * beta;
-            r.CtrlOuterChord = 2 * (Rdi + inp.ctrlRad) * Math.Sin(beta / 2.0);
-            r.PlateRu = Ru; r.PlateRl = Rl;
-            r.PlateInnerArc = plateInnerArc; r.PlateOuterArc = plateOuterArc;
-            r.RhoIn = rhoIn; r.RhoOut = rhoOut;
             r.FlangeOuterLen = L - 2 * s.notchL;
-            r.OpenInnerArc = openInnerArc; r.OpenOuterArc = openOuterArc;
+            if (doorOn)
+            {
+                r.DoorRdo = Rdo; r.DoorRdi = Rdi;
+                r.DoorAngDeg = alpha * 180.0 / Math.PI;
+                r.DoorOuterArc = openOuterArc; r.DoorInnerArc = openInnerArc;
+                r.TopMargin = L - inp.doorBottom - inp.doorRad;
+                r.PlateRu = Ru; r.PlateRl = Rl;
+                r.PlateInnerArc = plateInnerArc; r.PlateOuterArc = plateOuterArc;
+                r.RhoIn = rhoIn; r.RhoOut = rhoOut;
+                r.OpenInnerArc = openInnerArc; r.OpenOuterArc = openOuterArc;
+                if (ctrlOn)
+                {
+                    r.CtrlAngDeg = beta * 180.0 / Math.PI;
+                    r.CtrlInnerArc = Rdi * beta;
+                    r.CtrlOuterArc = (Rdi + inp.ctrlRad) * beta;
+                    r.CtrlOuterChord = 2 * (Rdi + inp.ctrlRad) * Math.Sin(beta / 2.0);
+                }
+            }
 
-            Seg outline = Outline(Ri, Ro, aLeft, aRight, phi, s);
-            Piece plain = new Piece();
-            plain.Group = "扇形"; plain.Name = "扇形-1";
-            plain.Add(outline);
-            Piece holed = new Piece();
-            holed.Group = "扇形"; holed.Name = "扇形-2（门洞）";
-            holed.Add(Outline(Ri, Ro, aLeft, aRight, phi, s));
-            holed.Add(RadialHole(Rdi, Rdo, aDoorL, aDoorR));
-            holed.Add(RadialHole(Rdi, Rdi + inp.ctrlRad, aCtrlL, aCtrlR));
+            // 门洞和控制器口只开在其中一片上。2 片时仍是第 2 片，名字和 5.2.0 一样。
+            int holeAt = n == 1 ? 0 : 1;
+            for (int i = 0; i < n; i++)
+            {
+                bool holes = doorOn && i == holeAt;
+                Piece sec = new Piece();
+                sec.Group = "扇形";
+                sec.Name = "扇形-" + (i + 1).ToString(IC) + (holes ? "（门洞）" : "");
+                sec.Add(Outline(Ri, Ro, aLeft, aRight, phi, s));
+                if (holes)
+                {
+                    sec.Add(RadialHole(Rdi, Rdo, aDoorL, aDoorR));
+                    if (ctrlOn) sec.Add(RadialHole(Rdi, Rdi + inp.ctrlRad, aCtrlL, aCtrlR));
+                }
+                r.Pieces.Add(sec);
+            }
 
-            double sideLen;
-            Piece door = DoorPlate(Ru, Rl, sweepIn, sweepOut, s, out sideLen);
-            r.PlateSide = sideLen;
-
-            r.Pieces.Add(plain);
-            r.Pieces.Add(holed);
-            r.Pieces.Add(door);
-            r.Pieces.Add(BendStrip("弯条-门洞上", openInnerArc, rhoIn, s.openStripW, s.openLip, s.stripShoulder));
-            r.Pieces.Add(BendStrip("弯条-门洞下", openOuterArc, rhoOut, s.openStripW, s.openLip, s.stripShoulder));
-            r.Pieces.Add(BendStrip("弯条-门板上", plateInnerArc, rhoIn, s.doorStripW, s.doorStripLip, s.stripShoulder));
-            r.Pieces.Add(BendStrip("弯条-门板下", plateOuterArc, rhoOut, s.doorStripW, s.doorStripLip, s.stripShoulder));
-            int bars = (int)Math.Round(s.vertCount);
-            if (bars < 0) bars = 0;
-            if (bars > 20) { r.Error = "竖条数量太多"; return r; }
-            for (int i = 0; i < bars; i++) r.Pieces.Add(VerticalBar(s.vertW, inp.doorRad, i, bars));
+            if (doorOn)
+            {
+                double sideLen;
+                Piece door = DoorPlate(Ru, Rl, sweepIn, sweepOut, s, out sideLen);
+                r.PlateSide = sideLen;
+                r.Pieces.Add(door);
+                r.Pieces.Add(BendStrip("弯条-门洞上", openInnerArc, rhoIn, s.openStripW, s.openLip, s.stripShoulder));
+                r.Pieces.Add(BendStrip("弯条-门洞下", openOuterArc, rhoOut, s.openStripW, s.openLip, s.stripShoulder));
+                r.Pieces.Add(BendStrip("弯条-门板上", plateInnerArc, rhoIn, s.doorStripW, s.doorStripLip, s.stripShoulder));
+                r.Pieces.Add(BendStrip("弯条-门板下", plateOuterArc, rhoOut, s.doorStripW, s.doorStripLip, s.stripShoulder));
+                int bars = (int)Math.Round(s.vertCount);
+                if (bars < 0) bars = 0;
+                if (bars > 20) { r.Error = "竖条数量太多"; r.Pieces.Clear(); return r; }
+                for (int i = 0; i < bars; i++) r.Pieces.Add(VerticalBar(s.vertW, inp.doorRad, i, bars));
+            }
 
             Place(r.Pieces, Math.Max(0, s.gap));
 
@@ -444,10 +494,11 @@ namespace PlainCone
 
             if (Math.Abs(s.flange - s.notchW) > 1e-6)
                 r.Warnings.Add("折边宽 " + Fmt(s.flange) + " 和缺口宽 " + Fmt(s.notchW) + " 不一样，接缝端部按两个宽度做了台阶。");
-            r.Summary = "Ri " + Fmt(Ri) + "  Ro " + Fmt(Ro)
+            string doorNote = doorOn ? (ctrlOn ? "门+控制器口" : "只有门") : "无门";
+            r.Summary = "等分 " + n.ToString(IC) + " 片  " + doorNote
+                + "  Ri " + Fmt(Ri) + "  Ro " + Fmt(Ro)
                 + "  每片 " + r.PieceDeg.ToString("0.####", IC) + "°"
-                + "  上边距 " + Fmt(r.TopMargin)
-                + "  门板径向 " + Fmt(Rl - Ru)
+                + (doorOn ? "  上边距 " + Fmt(r.TopMargin) + "  门板径向 " + Fmt(Rl - Ru) : "")
                 + "  垂直高 " + Fmt(H);
             r.Ok = true;
             return r;
@@ -479,7 +530,8 @@ namespace PlainCone
             sb.AppendLine("输入 小口外径 " + Fmt(inp.d) + "  大口外径 " + Fmt(inp.D) + "  母线 " + Fmt(r.L) + "  垂直高 " + Fmt(r.H));
             sb.AppendLine("公式 小口展开半径 Ri = L × 小口半径 / (大口半径 − 小口半径) = " + Fmt(r.Ri));
             sb.AppendLine("公式 大口展开半径 Ro = Ri + L = " + Fmt(r.Ro));
-            sb.AppendLine("整圈圆心角 " + r.FullDeg.ToString("0.######", IC) + "°  每片 " + r.PieceDeg.ToString("0.######", IC) + "°（2 片）");
+            sb.AppendLine("等分数 " + r.PieceCount.ToString(IC) + "  整圈圆心角 " + r.FullDeg.ToString("0.######", IC) + "°  每片 " + r.PieceDeg.ToString("0.######", IC) + "°");
+            sb.AppendLine("门 " + (inp.DoorOn ? "开" : "关") + "  控制器口 " + (inp.DoorOn && inp.CtrlOn ? "开" : "关"));
             sb.AppendLine("折边宽 " + Fmt(s.flange) + "（不扣折弯）  缺口宽 " + Fmt(s.notchW) + "  缺口长 " + Fmt(s.notchL) + "  外侧边长 " + Fmt(r.FlangeOuterLen));
             sb.AppendLine("门洞 外弧半径 " + Fmt(r.DoorRdo) + "  内弧半径 " + Fmt(r.DoorRdi)
                 + "  径向 " + Fmt(inp.doorRad) + "  外弧弦长 " + Fmt(inp.doorW)
