@@ -492,8 +492,6 @@ class Program
         if (p == null) return false;
         double wx0, wx1;
         WorldX(p, out wx0, out wx1);
-        double mid = (wx0 + wx1) / 2.0;
-        bool leftStrip = p.Group == "门左";
         Note hit = null;
         int count = 0;
         foreach (Note note in r.Notes)
@@ -503,63 +501,98 @@ class Program
             hit = note;
         }
         if (count != 1 || hit == null) return false;
-        string shown = (hit.Text ?? "").Replace("%%d", "°").Replace("%%D", "°");
-        double w = Math.Max(1, shown.Length) * hit.H * 0.8;
-        bool outer = leftStrip ? hit.X < mid : hit.X > mid;
-        bool inside = hit.X > wx0 + 0.5 && hit.X + w < wx1 - 0.5;
-        return outer && inside;
+        double innerX = double.NaN;
+        EachSeg(p, delegate(double ax, double ay, double bx, double by)
+        {
+            if (Math.Abs(ax - bx) > 1e-3) return;
+            if (Math.Abs(ay - by) < 100) return;
+            innerX = ax;
+        });
+        double tickX = double.NaN, best = 1e9;
+        double target = flatLen + 35;
+        EachSeg(p, delegate(double ax, double ay, double bx, double by)
+        {
+            double dx = bx - ax, dy = by - ay, len = Math.Sqrt(dx * dx + dy * dy);
+            if (Math.Abs(len - 2) > 0.05) return;
+            if (Math.Max(ay, by) < faceH - 8) return;
+            double hx = ay >= by ? ax : bx;
+            double d = Math.Abs(Math.Abs(hx - innerX) - target);
+            if (d < best) { best = d; tickX = hx; }
+        });
+        if (double.IsNaN(tickX)) return false;
+        double local = hit.X - p.OffX;
+        return Math.Abs(local - tickX) > 1 && Math.Abs(local - tickX) < 6;
     }
 
-    /// <summary>从写出的 DXF 读 TEXT 的 x，侧条的字必须落在该片靠外的一半。</summary>
+    /// <summary>从 DXF 读侧条角度字插入点，以及它到耳根上口短刻线的距离。</summary>
     static bool DxfSideTextOuter(string path)
     {
         string[] lines = File.ReadAllLines(path, Encoding.GetEncoding(936));
         List<double[]> boxes = new List<double[]>();
         List<double> texts = new List<double>();
+        List<double[]> ticks = new List<double[]>();
         for (int i = 0; i + 1 < lines.Length; i++)
         {
             if (lines[i].Trim() != "0") continue;
             string kind = lines[i + 1].Trim();
-            if (kind != "LWPOLYLINE" && kind != "TEXT") continue;
-            double minX = double.MaxValue, maxX = double.MinValue, tx = double.NaN;
-            bool isText = kind == "TEXT";
+            if (kind != "LWPOLYLINE" && kind != "TEXT" && kind != "LINE") continue;
+            double minX = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            double x1 = double.NaN, y1 = double.NaN, x2 = double.NaN, y2 = double.NaN, tx = double.NaN;
             string val = "";
             for (int j = i + 2; j + 1 < lines.Length; j += 2)
             {
                 if (lines[j].Trim() == "0") break;
-                string code = lines[j].Trim();
-                string v = lines[j + 1].Trim();
+                string code = lines[j].Trim(), v = lines[j + 1].Trim();
                 double num;
-                if ((code == "10" || code == "11") && double.TryParse(v, NumberStyles.Float, IC, out num))
+                bool got = double.TryParse(v, NumberStyles.Float, IC, out num);
+                if (kind == "LWPOLYLINE" && code == "10" && got) { if (num < minX) minX = num; if (num > maxX) maxX = num; }
+                if (kind == "LWPOLYLINE" && code == "20" && got) { if (num > maxY) maxY = num; }
+                if (kind == "LINE" && got)
                 {
-                    if (isText && code == "10") tx = num;
-                    if (!isText)
-                    {
-                        if (num < minX) minX = num;
-                        if (num > maxX) maxX = num;
-                    }
+                    if (code == "10") x1 = num; else if (code == "20") y1 = num;
+                    else if (code == "11") x2 = num; else if (code == "21") y2 = num;
                 }
-                if (isText && code == "1") val = v;
+                if (kind == "TEXT" && code == "10" && got) tx = num;
+                if (kind == "TEXT" && code == "1") val = v;
             }
-            if (!isText && maxX > minX && maxX - minX > 80 && maxX - minX < 630)
-                boxes.Add(new double[] { minX, maxX });
-            if (isText && val.IndexOf("%%d") >= 0 && !double.IsNaN(tx)) texts.Add(tx);
+            if (kind == "LWPOLYLINE" && maxX > minX && maxX - minX > 80 && maxX - minX < 630)
+                boxes.Add(new double[] { minX, maxX, maxY });
+            if (kind == "TEXT" && val.IndexOf("%%d") >= 0 && !double.IsNaN(tx)) texts.Add(tx);
+            if (kind == "LINE" && !double.IsNaN(x1) && !double.IsNaN(x2))
+            {
+                double len = Math.Sqrt((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2));
+                if (Math.Abs(len - 2) < 0.08)
+                    ticks.Add(new double[] { y1 >= y2 ? x1 : x2, Math.Max(y1, y2) });
+            }
         }
         if (boxes.Count < 2) { Console.WriteLine("dxf side boxes " + boxes.Count); return false; }
         boxes.Sort(delegate(double[] a, double[] b) { return a[0].CompareTo(b[0]); });
-        double[] left = boxes[0], right = boxes[boxes.Count - 1];
-        double leftTx = double.NaN, rightTx = double.NaN;
-        foreach (double tx in texts)
+        bool ok = true;
+        string[] name = { "左条", "右条" };
+        double[][] pair = { boxes[0], boxes[boxes.Count - 1] };
+        for (int s = 0; s < 2; s++)
         {
-            if (tx > left[0] - 1 && tx < left[1] + 1) leftTx = tx;
-            if (tx > right[0] - 1 && tx < right[1] + 1) rightTx = tx;
+            double[] box = pair[s];
+            bool left = s == 0;
+            double inner = left ? box[1] : box[0];
+            double textX = double.NaN;
+            foreach (double t in texts)
+                if (t > box[0] - 1 && t < box[1] + 1) textX = t;
+            double tickX = double.NaN, best = 1e9;
+            foreach (double[] tk in ticks)
+            {
+                if (tk[0] < box[0] - 1 || tk[0] > box[1] + 1) continue;
+                if (tk[1] < box[2] - 40) continue;
+                double distEdge = Math.Abs(tk[0] - inner);
+                if (distEdge < 40) continue;
+                if (distEdge < best) { best = distEdge; tickX = tk[0]; }
+            }
+            double d = Math.Abs(textX - tickX);
+            Console.WriteLine(name[s] + " 轮廓 " + box[0].ToString("0.0") + ".." + box[1].ToString("0.0")
+                + "  刻线 x=" + tickX.ToString("0.00") + "  字 x=" + textX.ToString("0.00")
+                + "  距离 " + d.ToString("0.00"));
+            if (double.IsNaN(textX) || double.IsNaN(tickX) || d < 1 || d > 6) ok = false;
         }
-        double lmid = (left[0] + left[1]) / 2.0, rmid = (right[0] + right[1]) / 2.0;
-        bool ok = !double.IsNaN(leftTx) && leftTx < lmid && leftTx > left[0]
-            && !double.IsNaN(rightTx) && rightTx > rmid && rightTx < right[1];
-        if (!ok)
-            Console.WriteLine("dxf left " + left[0] + ".." + left[1] + " text " + leftTx
-                + " right " + right[0] + ".." + right[1] + " text " + rightTx);
         return ok;
     }
 

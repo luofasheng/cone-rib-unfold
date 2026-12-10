@@ -241,71 +241,43 @@ namespace HexFrustum
         }
 
         /// <summary>
-        /// 侧条只在靠耳朵的外上角写一个字。外上角是耳朵外尖，不是靠近中片的耳根。
-        /// 字从外尖往板内放，整段落在耳朵轮廓里面，插入点在这片的靠外一半。
+        /// 侧条只在耳根上口那条短刻线旁写一个字。刻线在 T0，距靠中片的内边为上平段加折边。
+        /// 插入点在刻线靠大 x 的一侧 3 mm、刻线下方，不压住这 2 mm。边数变了仍跟着 T0。
         /// </summary>
         static void PutSideAngle(List<Pending> notes, int index, Piece piece, Ear ear, bool leftSide, double h, string text)
         {
-            double minX = double.MaxValue, maxX = double.MinValue;
+            double innerX = double.NaN;
             foreach (Seg s in piece.Segs)
             {
-                double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
-                s.Expand(ref a, ref b, ref c, ref d);
-                if (a > c) continue;
-                if (a < minX) minX = a;
-                if (c > maxX) maxX = c;
+                if (s.Kind != 3) continue;
+                int n = s.P.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    Pt a = s.P[i], b = s.P[(i + 1) % n];
+                    if (Math.Abs(a.X - b.X) > 1e-4) continue;
+                    if (Math.Abs(a.Y - b.Y) < 100) continue;
+                    innerX = a.X;
+                }
             }
-            double mid = (minX + maxX) / 2.0;
             string shown = (text ?? "").Replace("%%d", "°").Replace("%%D", "°");
             int chars = Math.Max(1, shown.Length);
-            double lo = Math.Min(ear.T2.X, ear.T0.X), hi = Math.Max(ear.T2.X, ear.T0.X);
-            double hUse = h, x = 0, y = 0;
-            bool placed = false;
-            for (int k = 0; k < 14; k++)
+            double gap = 3;
+            double room = Math.Abs(innerX - ear.T0.X) - gap - 2;
+            double hUse = h;
+            double w = chars * hUse * 0.8;
+            if (room > 8 && w > room)
             {
-                double w = chars * hUse * 0.8;
-                double x0 = leftSide ? ear.T2.X + 3 : ear.T2.X - 3 - w;
-                double x1 = x0 + w;
-                bool outerHalf = leftSide ? x0 < mid : x0 > mid;
-                bool onEar = x0 > lo + 1 && x1 < hi - 1;
-                double y0e, y1e;
-                bool e0 = EarTopY(ear, x0, out y0e), e1 = EarTopY(ear, x1, out y1e);
-                if (outerHalf && onEar && e0 && e1)
-                {
-                    x = x0;
-                    y = Math.Min(y0e, y1e) - 3 - hUse;
-                    placed = true;
-                    break;
-                }
-                hUse *= 0.82;
-                if (hUse < 5) break;
+                hUse = room / (chars * 0.8);
+                if (hUse < 6) hUse = 6;
+                w = chars * hUse * 0.8;
             }
-            if (!placed)
-            {
-                hUse = Math.Max(5, hUse);
-                double w = chars * hUse * 0.8;
-                x = leftSide ? Math.Min(ear.T2.X + 3, mid - 1) : Math.Max(mid + 1, ear.T2.X - 3 - w);
-                y = Math.Min(ear.T2.Y, ear.T1.Y) - 3 - hUse;
-            }
+            // 刻线几乎就在 T0 的 x 上，朝下口走 2 mm。插入点放在 T0 靠大 x 的一侧 3 mm，
+            // 字在刻线下方，不压住这 2 mm。左右都跟着 T0，不写死坐标。
+            double x = ear.T0.X + gap;
+            double y = ear.T0.Y - 2 - 2 - hUse;
+            if (leftSide && !double.IsNaN(innerX) && x + w > innerX - 2)
+                x = innerX - 2 - w;
             notes.Add(new Pending { Piece = index, X = x, Y = y, H = hUse });
-        }
-
-        static bool EarTopY(Ear ear, double x, out double y)
-        {
-            if (SegY(ear.T2, ear.T1, x, out y)) return true;
-            if (SegY(ear.T1, ear.T0, x, out y)) return true;
-            return false;
-        }
-
-        static bool SegY(Pt a, Pt b, double x, out double y)
-        {
-            y = 0;
-            double dx = b.X - a.X;
-            if (Math.Abs(dx) < 1e-9) return false;
-            double t = (x - a.X) / dx;
-            if (t < -0.05 || t > 1.05) return false;
-            y = a.Y + t * (b.Y - a.Y);
-            return true;
         }
 
         static void Polygon(List<Pt> dst, double across, int n)
@@ -669,7 +641,7 @@ namespace HexFrustum
             sb.AppendLine("3. 门三片间隔 3 mm（用户确认）。样板图上左条内边到中片外缘拉开了 45.290，那是摆放。让口是 83.880+113+3=199.880。");
             sb.AppendLine("4. 耳朵端部再向外 6、顺棱 1（长 6.0828）。这是高 700 未改图上的整数，用户只确认了耳朵宽。");
             sb.AppendLine("5. 筋台阶 1 mm、中片端部 1.6、侧条 2，上下都朝展开图 +Y（上口朝外，下口朝板内），和样板一致。用户说的是 10-20-10，没有单独说台阶高度和朝向。");
-            sb.AppendLine("6. 角度字样板里没有。按用户要求标在每片上口两角，下口不标。字高 " + Fmt(new Settings().angleH) + "，具体离角点多远没有规定。");
+            sb.AppendLine("6. 角度字样板里没有。整面和中片标在上口两角，侧条只标在耳根上口那条短刻线旁，下口不标。字高 " + Fmt(new Settings().angleH) + "。");
             sb.AppendLine("7. 耳朵宽不随边数变，都是角切×sin(60°)。角切改了，耳朵宽跟着变。奇数边没有平行对边，对边按内切圆直径（中心到平边的两倍），这仍是假设。");
             sb.AppendLine("8. 筋按面中心对称，展开中心距 = 间距 + (40−24)。中片宽默认 648 并且居中。面上更窄、648 放不下时，把中片收到侧条上口还留 8 mm，状态栏会写。这是假设，不是用户确认的。");
             return sb.ToString();
