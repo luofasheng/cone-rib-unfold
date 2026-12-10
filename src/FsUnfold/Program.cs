@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.2.0";
+        public const string AppVersion = "5.2.1";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();

@@ -79,7 +79,7 @@ namespace PlainCone
                     x0 = Math.Min(x0, a + p.OffX); y0 = Math.Min(y0, b + p.OffY);
                     x1 = Math.Max(x1, c + p.OffX); y1 = Math.Max(y1, d + p.OffY);
                 }
-            string title = Sel == 1 ? "两片扇形" : Sel == 2 ? "开门洞的那片" : Sel == 3 ? "门板" : Sel == 4 ? "弯条" : Sel == 5 ? "竖条" : "全部零件";
+            string title = Sel == 1 ? "扇形" : Sel == 2 ? "开门洞的那片" : Sel == 3 ? "门板" : Sel == 4 ? "弯条" : Sel == 5 ? "竖条" : "全部零件";
             Legend(g, title + "　" + Res.Summary + "　黑切割 蓝孔 红刻线", Brushes.Navy);
             double sc, ox, oy; Fit(x0, y0, x1, y1, out sc, out ox, out oy);
             using (Pen cut = new Pen(Color.Black, Math.Max(1f, k)))
@@ -241,7 +241,8 @@ namespace PlainCone
         static readonly CultureInfo IC = CultureInfo.InvariantCulture;
         Settings set = new Settings();
         RadioButton rbL, rbH;
-        TextBox td, tD, tL, tH, tDoorRad, tDoorW, tLeft, tBottom, tCtrlRad, tCtrlW, tGap;
+        TextBox td, tD, tL, tH, tPieces, tDoorRad, tDoorW, tLeft, tBottom, tCtrlRad, tCtrlW, tGap;
+        CheckBox cbDoor, cbCtrl;
         ComboBox cbView;
         PreviewPanel preview;
         StatusStrip status; ToolStripStatusLabel stLabel;
@@ -259,9 +260,11 @@ namespace PlainCone
             Dock = DockStyle.Fill;
             int fh = Font.Height;
 
-            td = Tb(); tD = Tb(); tL = Tb(); tH = Tb();
+            td = Tb(); tD = Tb(); tL = Tb(); tH = Tb(); tPieces = Tb();
             tDoorRad = Tb(); tDoorW = Tb(); tLeft = Tb(); tBottom = Tb();
             tCtrlRad = Tb(); tCtrlW = Tb(); tGap = Tb();
+            cbDoor = new CheckBox(); cbDoor.Text = "门"; cbDoor.AutoSize = true; cbDoor.Checked = true;
+            cbCtrl = new CheckBox(); cbCtrl.Text = "控制器口"; cbCtrl.AutoSize = true; cbCtrl.Checked = true;
 
             rbL = new RadioButton(); rbL.Text = "输入母线长"; rbL.AutoSize = true;
             rbH = new RadioButton(); rbH.Text = "输入垂直高"; rbH.AutoSize = true;
@@ -272,19 +275,24 @@ namespace PlainCone
             TableLayoutPanel grid = new TableLayoutPanel(); grid.AutoSize = true; grid.ColumnCount = 2;
             AddPair(grid, 0, "小口外径", td, "大口外径", tD);
             AddPair(grid, 1, "母线长", tL, "垂直高", tH);
-            AddPair(grid, 2, "门洞径向", tDoorRad, "门洞宽", tDoorW);
-            AddPair(grid, 3, "左边距", tLeft, "下边距", tBottom);
-            AddPair(grid, 4, "控制器径向", tCtrlRad, "控制器宽", tCtrlW);
-            AddPair(grid, 5, "控制器离门洞", tGap, "", null);
+            grid.Controls.Add(Field("等分数", tPieces, "片"), 0, 2);
+            AddPair(grid, 3, "门洞径向", tDoorRad, "门洞宽", tDoorW);
+            AddPair(grid, 4, "左边距", tLeft, "下边距", tBottom);
+            AddPair(grid, 5, "控制器径向", tCtrlRad, "控制器宽", tCtrlW);
+            AddPair(grid, 6, "控制器离门洞", tGap, "", null);
+            FlowLayoutPanel switches = new FlowLayoutPanel(); switches.AutoSize = true; switches.WrapContents = false;
+            Label sw = new Label(); sw.Text = "开孔"; sw.AutoSize = true; sw.Font = new Font(Font, FontStyle.Bold); sw.ForeColor = Color.Navy; sw.Margin = new Padding(0, 6, 8, 0);
+            switches.Controls.Add(sw); switches.Controls.Add(cbDoor); switches.Controls.Add(cbCtrl);
 
             Label hint = new Label(); hint.AutoSize = true; hint.MaximumSize = new Size(fh * 42, 0); hint.ForeColor = Color.DimGray;
-            hint.Text = "直径是外径，母线是外表面母线，不扣板厚。填母线或垂直高其中一项，另一项按上下口外径算出。一个圆锥分 2 片。"
+            hint.Text = "直径是外径，母线是外表面母线，不扣板厚。填母线或垂直高其中一项，另一项按上下口外径算出。等分数把整圈平分，每片一样，默认 2。"
+                + "门和控制器口默认都开，只开在其中一片上。门关掉后，门洞、门板、四条弯条、竖条和控制器口都不出。门开着时可以单独关掉控制器口。"
                 + "左边距沿门洞外弧，从左侧接缝射线量到门洞左边（不是外侧 6 mm 折边）。下边距是门洞外弧离大口弧的径向距离，上边距不跟它对称。"
                 + "门比门口小 7 mm：径向、宽度都减 7，上下左右各收一半。控制器口和门洞共用内弧，在门洞右侧，间距沿内弧量。";
 
             FlowLayoutPanel left = new FlowLayoutPanel();
             left.Dock = DockStyle.Fill; left.AutoScroll = true; left.FlowDirection = FlowDirection.TopDown; left.WrapContents = false; left.Padding = new Padding(4);
-            left.Controls.Add(fr); left.Controls.Add(grid); left.Controls.Add(hint);
+            left.Controls.Add(fr); left.Controls.Add(grid); left.Controls.Add(switches); left.Controls.Add(hint);
 
             FlowLayoutPanel bar = new FlowLayoutPanel(); bar.Dock = DockStyle.Bottom; bar.AutoSize = true; bar.Padding = new Padding(6);
             Button bExp = new Button(); bExp.Text = "导出 DXF…"; bExp.AutoSize = true; bExp.Font = new Font(Font, FontStyle.Bold); bExp.Click += delegate { Export(); };
@@ -313,12 +321,14 @@ namespace PlainCone
             deb = new Timer(); deb.Interval = 300; deb.Tick += delegate { deb.Stop(); Recalc(); };
             EventHandler tch = delegate { if (!loading) { deb.Stop(); deb.Start(); } };
             EventHandler flush = delegate { if (deb.Enabled) { deb.Stop(); Recalc(); } };
-            foreach (TextBox x in new TextBox[] { td, tD, tL, tH, tDoorRad, tDoorW, tLeft, tBottom, tCtrlRad, tCtrlW, tGap })
+            foreach (TextBox x in new TextBox[] { td, tD, tL, tH, tPieces, tDoorRad, tDoorW, tLeft, tBottom, tCtrlRad, tCtrlW, tGap })
             {
                 x.TextChanged += tch; x.Leave += flush;
                 x.KeyDown += (ss, ee) => { if (ee.KeyCode == Keys.Enter) { ee.SuppressKeyPress = true; Flush(); } };
             }
             rbL.CheckedChanged += delegate { if (!loading) { ApplyMode(); deb.Stop(); Recalc(); } };
+            cbDoor.CheckedChanged += delegate { DoorSwitch(); if (!loading) { deb.Stop(); Recalc(); } };
+            cbCtrl.CheckedChanged += delegate { if (!loading) { deb.Stop(); Recalc(); } };
             cbView.SelectedIndexChanged += delegate { preview.Sel = cbView.SelectedIndex; preview.Invalidate(); };
 
             Inputs init = new Inputs(); int view = 0;
@@ -347,13 +357,25 @@ namespace PlainCone
             if (b != null) t.Controls.Add(Field(n2, b), 1, row);
         }
 
-        FlowLayoutPanel Field(string name, TextBox box)
+        FlowLayoutPanel Field(string name, TextBox box) { return Field(name, box, "mm"); }
+
+        FlowLayoutPanel Field(string name, TextBox box, string unit)
         {
             FlowLayoutPanel f = new FlowLayoutPanel(); f.AutoSize = true; f.WrapContents = false; f.Margin = new Padding(0, 2, 12, 2);
             Label l = new Label(); l.Text = name; l.AutoSize = true; l.Anchor = AnchorStyles.Left; l.Margin = new Padding(0, 6, 4, 2);
-            Label u = new Label(); u.Text = "mm"; u.AutoSize = true; u.Margin = new Padding(2, 6, 0, 2);
+            Label u = new Label(); u.Text = unit; u.AutoSize = true; u.Margin = new Padding(2, 6, 0, 2);
             f.Controls.Add(l); f.Controls.Add(box); f.Controls.Add(u);
             return f;
+        }
+
+        void DoorSwitch()
+        {
+            if (!cbDoor.Checked)
+            {
+                if (cbCtrl.Checked) cbCtrl.Checked = false;
+                cbCtrl.Enabled = false;
+            }
+            else cbCtrl.Enabled = true;
         }
 
         void ApplyMode()
@@ -373,6 +395,9 @@ namespace PlainCone
             tDoorRad.Text = Model.Fmt(i.doorRad); tDoorW.Text = Model.Fmt(i.doorW);
             tLeft.Text = Model.Fmt(i.doorLeft); tBottom.Text = Model.Fmt(i.doorBottom);
             tCtrlRad.Text = Model.Fmt(i.ctrlRad); tCtrlW.Text = Model.Fmt(i.ctrlW); tGap.Text = Model.Fmt(i.ctrlGap);
+            tPieces.Text = i.Pieces.ToString(IC);
+            cbDoor.Checked = i.DoorOn; cbCtrl.Checked = i.DoorOn && i.CtrlOn;
+            DoorSwitch();
             loading = old;
             ApplyMode();
         }
@@ -400,7 +425,15 @@ namespace PlainCone
             i.doorLeft = Num(tLeft, out ok); all &= ok; i.doorBottom = Num(tBottom, out ok); all &= ok;
             i.ctrlRad = Num(tCtrlRad, out ok); all &= ok; i.ctrlW = Num(tCtrlW, out ok); all &= ok;
             i.ctrlGap = Num(tGap, out ok); all &= ok;
-            if (!all) err = "有输入不是数字（红底的格子）";
+            int pcs;
+            string ps = (tPieces.Text ?? "").Trim();
+            bool pok = int.TryParse(ps, NumberStyles.Integer, IC, out pcs) && pcs >= 1;
+            tPieces.BackColor = pok ? SystemColors.Window : Color.MistyRose;
+            if (pok) i.Pieces = pcs;
+            i.DoorOn = cbDoor.Checked;
+            i.CtrlOn = cbDoor.Checked && cbCtrl.Checked;
+            if (!pok) err = "等分数必须是大于等于 1 的整数";
+            else if (!all) err = "有输入不是数字（红底的格子）";
             return i;
         }
 
@@ -413,7 +446,7 @@ namespace PlainCone
             ApplyMode();
             string err; Inputs i = Read(out err);
             inputBad = err != null;
-            if (err != null && cur != null)
+            if (err != null && cur != null && err.IndexOf("等分数") < 0)
             {
                 stLabel.ForeColor = Color.DarkOrange; stLabel.Text = "输入中：有格子还不是数字，图形保持上一次的结果";
                 return;
@@ -450,7 +483,7 @@ namespace PlainCone
         {
             MessageBox.Show(this,
                 "普通圆锥\n\n（FS钣金展开 模块）\n\n" +
-                "按圆锥台公式展开。直径用外径，母线是外表面母线，不扣板厚。一个圆锥分 2 片。\n" +
+                "按圆锥台公式展开。直径用外径，母线是外表面母线，不扣板厚。等分数默认 2，整圈平分，每片一样。\n" +
                 "小口展开半径 Ri = 母线 × 小口半径 / (大口半径 − 小口半径)，大口半径 = Ri + 母线。\n" +
                 "样板半径比这个公式大约小 3.27，那是按 1.0 板做的，这里不跟样板半径。\n\n" +
                 "两侧各加立边折边，默认宽 6，按 6 画，不扣折弯。上下两头各一个缺口，默认宽 6、沿母线长 20。F2 里都能改。\n" +
@@ -458,7 +491,8 @@ namespace PlainCone
                 "门洞宽是外弧弦长。左边距沿门洞外弧，从左侧接缝射线量（不是从外侧 6 mm 边量）。下边距是门洞外弧离大口弧的距离，上边距 = 母线 − 径向 − 下边距。\n" +
                 "控制器口和门洞内弧在同一个圆上，画在门洞右侧，间距沿这条内弧量。控制器宽是内弧弦长。\n" +
                 "门比门口小 7：径向减 7（上下各 3.5），宽度两侧沿弧各收 3.5。门板上下弧两端各有 25 的直边，四角各两条 15 的刻线。\n\n" +
-                "导出 2 片扇形（一片开门洞和控制器口）、门板 1、弯条 4（门洞上下、门板上下，弧长跟对应弧一致）、竖条 70×门洞径向，中线分成两个 35。重复件逐块画出。\n" +
+                "门和控制器口默认都开，只开在其中一片上。门关掉后，门洞、门板、四条弯条、竖条和控制器口都不出。门开着时可以单独关掉控制器口，这时只去掉扇形上的控制器口。\n" +
+                "门开着时导出：扇形（一片开门洞，控制器口开着再加控制器口）、门板 1、弯条 4（门洞上下、门板上下）、竖条 70×门洞径向，中线分成两个 35。重复件逐块画出。等分数放不下门洞时会提示，不画图。\n" +
                 "DXF 为 AutoCAD 2000（AC1015，GBK）。图层 1 = 轮廓和孔，图层 2 = 门板刻线。\n" +
                 "参数在 PlainCone.ini。F2 打开设置。",
                 "关于 普通圆锥", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -511,6 +545,9 @@ namespace PlainCone
             sb.AppendLine("doorLeft=" + tLeft.Text.Trim()); sb.AppendLine("doorBottom=" + tBottom.Text.Trim());
             sb.AppendLine("ctrlRad=" + tCtrlRad.Text.Trim()); sb.AppendLine("ctrlW=" + tCtrlW.Text.Trim());
             sb.AppendLine("ctrlGap=" + tGap.Text.Trim());
+            sb.AppendLine("pieces=" + tPieces.Text.Trim());
+            sb.AppendLine("door=" + (cbDoor.Checked ? 1 : 0));
+            sb.AppendLine("ctrl=" + (cbDoor.Checked && cbCtrl.Checked ? 1 : 0));
             sb.AppendLine("view=" + Math.Max(0, cbView.SelectedIndex));
             if (!string.IsNullOrEmpty(lastDir)) sb.AppendLine("lastDir=" + lastDir);
             sb.AppendLine("[设置]");
@@ -532,6 +569,11 @@ namespace PlainCone
             i.doorRad = G(m, "doorRad", i.doorRad); i.doorW = G(m, "doorW", i.doorW);
             i.doorLeft = G(m, "doorLeft", i.doorLeft); i.doorBottom = G(m, "doorBottom", i.doorBottom);
             i.ctrlRad = G(m, "ctrlRad", i.ctrlRad); i.ctrlW = G(m, "ctrlW", i.ctrlW); i.ctrlGap = G(m, "ctrlGap", i.ctrlGap);
+            int pcs = (int)G(m, "pieces", i.Pieces);
+            if (pcs >= 1) i.Pieces = pcs;
+            i.DoorOn = G(m, "door", 1) != 0;
+            i.CtrlOn = G(m, "ctrl", 1) != 0;
+            if (!i.DoorOn) i.CtrlOn = false;
             view = (int)G(m, "view", 0);
             string ld; if (m.TryGetValue("lastDir", out ld)) lastDir = ld;
             foreach (string k in Settings.Keys) set.Set(k, G(m, k, set.Get(k)));
