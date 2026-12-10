@@ -18,6 +18,8 @@ class Program
         CheckLinkage();
         CheckHeightMode();
         CheckNotchStep();
+        CheckSplits(dir);
+        CheckSwitches(dir);
         Console.WriteLine(fails == 0 ? "PASS" : "FAIL " + fails);
         Environment.Exit(fails == 0 ? 0 : 1);
     }
@@ -183,6 +185,132 @@ class Program
         string gbk = File.ReadAllText(named, Encoding.GetEncoding(936));
         Expect(gbk.Contains("扇形-1"), "GBK piece name");
         Expect(gbk.Contains("弯条-门洞下"), "GBK strip name");
+    }
+
+    static void CheckSplits(string dir)
+    {
+        Console.WriteLine("--- pieces 1/2/3/4 ---");
+        Result baseline = Model.Build(new Inputs(), new Settings());
+        Expect(baseline.Ok && baseline.PieceCount == 2, "baseline pieces");
+        for (int n = 1; n <= 4; n++)
+        {
+            Inputs i = new Inputs(); i.Pieces = n;
+            Result r = Model.Build(i, new Settings());
+            Expect(r.Ok, "n=" + n + " " + r.Error);
+            if (!r.Ok) continue;
+            Expect(r.PieceCount == n, "count " + n);
+            Expect(Near(r.PieceDeg * n, r.FullDeg, 1e-6), "angle split " + r.PieceDeg);
+            Expect(Near(r.DoorOuterArc, baseline.DoorOuterArc, 1e-6), "door arc unchanged");
+            Expect(Near(r.PlateOuterArc, baseline.PlateOuterArc, 1e-6), "plate arc unchanged");
+            Expect(Near(r.OpenOuterArc, baseline.OpenOuterArc, 1e-6), "strip arc unchanged");
+            int sectors = 0, holed = 0, holes = 0, strips = 0, bars = 0, doors = 0;
+            foreach (Piece p in r.Pieces)
+            {
+                if (p.Group == "扇形")
+                {
+                    sectors++;
+                    int h = 0;
+                    foreach (Seg g in p.Segs) if (g.Kind == 3 && g.P.Count == 4) h++;
+                    if (h > 0) { holed++; holes += h; }
+                    Seg outline = null;
+                    foreach (Seg g in p.Segs) if (g.Kind == 3 && g.P.Count > 8) outline = g;
+                    Expect(HasLen(outline, 6) && HasLen(outline, 20) && HasLen(outline, 605), "n" + n + " flange 6/20/605");
+                }
+                if (p.Group == "门板") doors++;
+                if (p.Group == "弯条") strips++;
+                if (p.Group == "竖条") bars++;
+            }
+            Expect(sectors == n && holed == 1 && holes == 2, "n" + n + " sectors " + sectors + " holed " + holed + " holes " + holes);
+            Expect(doors == 1 && strips == 4 && bars == 1, "n" + n + " door parts stay");
+            if (n == 2)
+            {
+                Expect(r.Pieces[0].Name == "扇形-1" && r.Pieces[1].Name == "扇形-2（门洞）", "n2 names");
+            }
+            Model.Save(r, new Settings(), Path.Combine(dir, "n" + n + ".dxf"));
+            Console.WriteLine("n=" + n + " pieceDeg " + r.PieceDeg.ToString("0.######")
+                + " sectors " + sectors + " doorArc " + r.DoorOuterArc.ToString("0.####")
+                + " plateArc " + r.PlateOuterArc.ToString("0.####") + " parts " + r.Pieces.Count);
+        }
+        int badN = 0;
+        string bad = "";
+        for (int n = 5; n <= 24; n++)
+        {
+            Inputs i = new Inputs(); i.Pieces = n;
+            Result r = Model.Build(i, new Settings());
+            if (!r.Ok)
+            {
+                badN = n; bad = r.Error;
+                Expect(r.Pieces.Count == 0, "no geometry when door does not fit");
+                Expect(bad.IndexOf("等分数") >= 0 && bad.IndexOf("门洞") >= 0, "message names pieces and door");
+                break;
+            }
+        }
+        Expect(badN > 0, "found a piece count that rejects the door");
+        Console.WriteLine("with controller, does not fit at n=" + badN + " : " + bad);
+        int doorN = 0;
+        string doorMsg = "";
+        for (int n = 5; n <= 24; n++)
+        {
+            Inputs i = new Inputs(); i.Pieces = n; i.CtrlOn = false;
+            Result r = Model.Build(i, new Settings());
+            if (!r.Ok)
+            {
+                doorN = n; doorMsg = r.Error;
+                Expect(r.Pieces.Count == 0, "no geometry when the door opening does not fit");
+                Expect(doorMsg.IndexOf("左边距") >= 0 && doorMsg.IndexOf("门洞") >= 0, "door message");
+                break;
+            }
+        }
+        Expect(doorN > 0, "found a piece count that rejects the door opening");
+        Console.WriteLine("door+left margin does not fit at n=" + doorN + " : " + doorMsg);
+    }
+
+    static void CheckSwitches(string dir)
+    {
+        Inputs off = new Inputs(); off.DoorOn = false; off.CtrlOn = true;
+        Result none = Model.Build(off, new Settings());
+        Expect(none.Ok, "door off " + none.Error);
+        Expect(CountGroup(none, "扇形") == 2 && CountHoles(none) == 0, "door off: plain sectors, no controller");
+        Expect(CountGroup(none, "门板") == 0 && CountGroup(none, "弯条") == 0 && CountGroup(none, "竖条") == 0, "door off: no plate strips bars");
+        Model.Save(none, new Settings(), Path.Combine(dir, "door_off.dxf"));
+
+        Inputs doorOnly = new Inputs(); doorOnly.CtrlOn = false;
+        Result only = Model.Build(doorOnly, new Settings());
+        Expect(only.Ok, "ctrl off " + only.Error);
+        Expect(CountGroup(only, "门板") == 1 && CountGroup(only, "弯条") == 4 && CountGroup(only, "竖条") == 1, "ctrl off keeps door parts");
+        Expect(CountHoles(only) == 1 && !HasSide(only, 55) && HasSide(only, 500), "ctrl off: door hole only");
+        Expect(Near(only.DoorOuterArc, 400.185098, 1e-4), "ctrl off door arc");
+        Model.Save(only, new Settings(), Path.Combine(dir, "ctrl_off.dxf"));
+        Console.WriteLine("switches door-off parts " + none.Pieces.Count + " ctrl-off parts " + only.Pieces.Count);
+    }
+
+    static int CountGroup(Result r, string g)
+    {
+        int n = 0; foreach (Piece p in r.Pieces) if (p.Group == g) n++; return n;
+    }
+    static int CountHoles(Result r)
+    {
+        int n = 0;
+        foreach (Piece p in r.Pieces) foreach (Seg s in p.Segs) if (s.Kind == 3 && s.P.Count == 4) n++;
+        return n;
+    }
+    static bool HasSide(Result r, double len)
+    {
+        foreach (Piece p in r.Pieces) foreach (Seg s in p.Segs)
+            if (s.Kind == 3 && s.P.Count == 4 && Near(Dist(s.P[1], s.P[2]), len, 0.05)) return true;
+        return false;
+    }
+    static bool HasLen(Seg outline, double len)
+    {
+        if (outline == null) return false;
+        int n = outline.P.Count;
+        for (int k = 0; k < n; k++)
+        {
+            double bul = k < outline.Bulge.Count ? outline.Bulge[k] : 0;
+            if (Math.Abs(bul) > 1e-9) continue;
+            if (Near(Dist(outline.P[k], outline.P[(k + 1) % n]), len, 1e-3)) return true;
+        }
+        return false;
     }
 
     static void CheckLinkage()
