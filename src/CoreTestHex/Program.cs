@@ -22,6 +22,7 @@ class Program
         CheckRibs4(dir);
         CheckHeight700();
         CheckOdd();
+        CheckEarSides(dir);
         Console.WriteLine(fails == 0 ? "PASS" : "FAIL " + fails);
         Environment.Exit(fails == 0 ? 0 : 1);
     }
@@ -153,7 +154,8 @@ class Program
         Expect(r.ClampedMid, "648 does not fit an octagon face");
         Expect(r.UseMid < 648 && r.UseMid > 400, "clamped mid " + r.UseMid);
         Expect(Near(r.AngleDeg, 157.5, 1e-9), "angle 157.5");
-        Expect(Near(r.EarW, 100 * Math.Sin(Math.PI / 4), 1e-6), "ear sin45");
+        Expect(Near(r.EarW, 100 * Math.Sin(Math.PI / 3), 1e-9), "octagon ear still 86.6");
+        Expect(HasLen(Outline(Find(r, "整面")), r.EarW, 1e-4), "octagon ear drawn");
         Expect(r.Pieces.Count == 10 && r.FullCount == 7, "7 full + 3 door");
         Expect(r.SideFlatTop >= 7.9, "top flat kept " + r.SideFlatTop);
         Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
@@ -176,6 +178,31 @@ class Program
         Console.WriteLine(Model.Report(r, i));
     }
 
+    static void CheckEarSides(string dir)
+    {
+        double want = 100 * Math.Sin(Math.PI / 3.0);
+        foreach (int n in new int[] { 4, 5, 6, 8 })
+        {
+            Inputs i = new Inputs(); i.N = n;
+            Result r = Model.Build(i, new Settings());
+            Expect(r.Ok, "n" + n + " " + r.Error);
+            if (!r.Ok) continue;
+            Expect(Near(r.EarW, want, 1e-9), "n" + n + " ear " + r.EarW);
+            Piece face = Find(r, "整面");
+            Seg outline = Outline(face);
+            Expect(HasLen(outline, want, 1e-4), "n" + n + " ear drawn");
+            Expect(Mirrored(outline), "n" + n + " mirror");
+            Expect(EarsPerp(outline, r.BendLen, r.EarW), "n" + n + " ears perp");
+            Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
+            Console.WriteLine("n" + n + " 耳朵宽 " + Model.Fmt(r.EarW) + "  角度 " + Model.Fmt(r.AngleDeg));
+        }
+        Inputs cut = new Inputs(); cut.N = 8; cut.Corner = 80;
+        Result scaled = Model.Build(cut, new Settings());
+        Expect(scaled.Ok, "corner 80 " + scaled.Error);
+        if (scaled.Ok)
+            Expect(Near(scaled.EarW, 80 * Math.Sin(Math.PI / 3.0), 1e-9), "ear follows corner cut " + scaled.EarW);
+    }
+
     static void CheckHeight700()
     {
         Inputs i = new Inputs(); i.H = 700;
@@ -194,7 +221,8 @@ class Program
         Expect(r.Ok, "n5 " + r.Error);
         if (!r.Ok) return;
         Expect(Near(r.AngleDeg, 144, 1e-9), "pentagon angle");
-        Expect(Near(r.EarW, 100 * Math.Sin(2 * Math.PI / 5), 1e-6), "ear sin72");
+        Expect(Near(r.EarW, 100 * Math.Sin(Math.PI / 3), 1e-9), "pentagon ear still 86.6");
+        Expect(HasLen(Outline(Find(r, "整面")), r.EarW, 1e-4), "pentagon ear drawn");
         Expect(r.Pieces.Count == 7, "4 full + 3");
     }
 

@@ -274,6 +274,8 @@ namespace FsUnfold
             HexFrustum.Settings s = new HexFrustum.Settings();
             HexFrustum.Inputs def = new HexFrustum.Inputs();
             HexFrustum.Inputs tube = def.Clone(); tube.Straight = true;
+            HexFrustum.Inputs n4 = def.Clone(); n4.N = 4;
+            HexFrustum.Inputs n5 = def.Clone(); n5.N = 5;
             HexFrustum.Inputs n8 = def.Clone(); n8.N = 8;
             HexFrustum.Inputs ribs = def.Clone(); ribs.Ribs = 4;
             StringBuilder sb = new StringBuilder();
@@ -281,6 +283,8 @@ namespace FsUnfold
             SaveCase(dir, sb, "默认六边渐缩", def, s);
             sb.AppendLine(HexFrustum.Model.DiffText(HexFrustum.Model.Build(def, s)));
             SaveCase(dir, sb, "直筒", tube, s);
+            SaveCase(dir, sb, "四边", n4, s);
+            SaveCase(dir, sb, "五边", n5, s);
             SaveCase(dir, sb, "八边", n8, s);
             SaveCase(dir, sb, "四条筋", ribs, s);
             File.WriteAllText(Path.Combine(dir, "验收.txt"), sb.ToString(), Encoding.UTF8);

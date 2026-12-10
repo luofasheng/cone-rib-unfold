@@ -1,6 +1,6 @@
 // 六边锥台 / 直筒。对边 = 平边到平边（内切圆直径），垂直高按输入重算斜高。
-// 耳朵宽 = 角切 × sin(360°/边数)。六边 100×sin60° = 86.60254，和样板一致。
-// 用户文字写过 sin(180°/边数)，但六边例子是 sin60°，不是 sin30°。
+// 耳朵宽不随边数变：角切 × sin(60°)。角切 100 时是 86.60254，和样板六边一致。
+// 角切改了之后耳朵宽跟不跟着变，用户没说，先按跟着变，待确认。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -353,7 +353,7 @@ namespace HexFrustum
             double L = Math.Sqrt(H * H + delta * delta);
             if (s.cutFromTop >= L - 5) { r.Error = "切断线离顶边超过了面高 " + Fmt(L); return r; }
             double run = (sideBot - sideTop) / 2.0;
-            double earW = C * Math.Sin(2.0 * Math.PI / n);
+            double earW = C * Math.Sin(Math.PI / 3.0);
             bool withEar = earW > 0.2;
             double tipOut = withEar ? s.earTipOut : 0;
             double tipAlong = withEar ? s.earTipAlong : 0;
@@ -618,7 +618,7 @@ namespace HexFrustum
             sb.AppendLine("4. 耳朵端部再向外 6、顺棱 1（长 6.0828）。这是高 700 未改图上的整数，用户只确认了耳朵宽。");
             sb.AppendLine("5. 筋台阶 1 mm、中片端部 1.6、侧条 2，上下都朝展开图 +Y（上口朝外，下口朝板内），和样板一致。用户说的是 10-20-10，没有单独说台阶高度和朝向。");
             sb.AppendLine("6. 角度字样板里没有。按用户要求标在每片上口两角，下口不标。字高 " + Fmt(new Settings().angleH) + "，具体离角点多远没有规定。");
-            sb.AppendLine("7. 边数不是 6 时，耳朵宽用角切×sin(360°/边数)。用户写法是 sin(180°/边数)，六边例子却是 sin60°。四边、八边两个式子不一样。奇数边没有平行对边，对边按内切圆直径（中心到平边的两倍）。");
+            sb.AppendLine("7. 耳朵宽不随边数变，都是角切×sin(60°)。角切 100 时是 86.60254。角切改了之后跟不跟着变，用户没说，先按跟着变，待确认。奇数边没有平行对边，对边按内切圆直径（中心到平边的两倍），这仍是假设。");
             sb.AppendLine("8. 筋按面中心对称，展开中心距 = 间距 + (40−24)。中片宽默认 648 并且居中。面上更窄、648 放不下时，把中片收到侧条上口还留 8 mm，状态栏会写。这是假设，不是用户确认的。");
             return sb.ToString();
         }
