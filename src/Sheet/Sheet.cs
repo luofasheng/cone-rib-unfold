@@ -372,5 +372,46 @@ namespace Sheet
             byte[] bytes = Encoding.GetEncoding(936).GetBytes(Build(pieces, textOn, markLayer, logoOn, extraLayers));
             File.WriteAllBytes(path, bytes);
         }
+
+        /// <summary>
+        /// 在既有 DXF 上追加 TEXT。notes 为空时和 Save 写出来的字节相同，
+        /// 超市购物台、普通圆锥不走这里。
+        /// </summary>
+        public static void SaveWithNotes(IList<Piece> pieces, string path, bool textOn, string markLayer, bool logoOn, string[] extraLayers, IList<Note> notes)
+        {
+            if (notes == null || notes.Count == 0)
+            {
+                Save(pieces, path, textOn, markLayer, logoOn, extraLayers);
+                return;
+            }
+            string dxf = Build(pieces, textOn, markLayer, logoOn, extraLayers);
+            StringBuilder sb = new StringBuilder();
+            foreach (Note n in notes)
+            {
+                if (n == null || string.IsNullOrEmpty(n.Text)) continue;
+                G(sb, 0, "TEXT");
+                G(sb, 100, "AcDbEntity");
+                G(sb, 8, string.IsNullOrEmpty(n.Layer) ? "TEXT" : n.Layer);
+                G(sb, 100, "AcDbText");
+                G(sb, 10, F(n.X));
+                G(sb, 20, F(n.Y));
+                G(sb, 30, "0.0");
+                G(sb, 40, F(n.H > 0 ? n.H : 16));
+                G(sb, 1, n.Text);
+                G(sb, 50, "0.0");
+            }
+            const string tail = "0\r\nENDSEC\r\n0\r\nEOF\r\n";
+            int i = dxf.LastIndexOf(tail, StringComparison.Ordinal);
+            if (i >= 0) dxf = dxf.Substring(0, i) + sb.ToString() + dxf.Substring(i);
+            File.WriteAllBytes(path, Encoding.GetEncoding(936).GetBytes(dxf));
+        }
+    }
+
+    /// <summary>DXF TEXT。角度字用它，不进切割图层。</summary>
+    public class Note
+    {
+        public double X, Y, H;
+        public string Text = "";
+        public string Layer = "TEXT";
     }
 }

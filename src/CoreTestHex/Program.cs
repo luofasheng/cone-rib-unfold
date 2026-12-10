@@ -1,0 +1,371 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using HexFrustum;
+using Sheet;
+
+class Program
+{
+    static int fails;
+    static readonly CultureInfo IC = CultureInfo.InvariantCulture;
+
+    static void Main(string[] args)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string dir = args.Length > 0 ? args[0] : "hex_out";
+        Directory.CreateDirectory(dir);
+        CheckDefault(dir);
+        CheckStraight(dir);
+        CheckOctagon(dir);
+        CheckRibs4(dir);
+        CheckHeight700();
+        CheckOdd();
+        Console.WriteLine(fails == 0 ? "PASS" : "FAIL " + fails);
+        Environment.Exit(fails == 0 ? 0 : 1);
+    }
+
+    static void CheckDefault(string dir)
+    {
+        Inputs i = new Inputs();
+        Settings s = new Settings();
+        Result r = Model.Build(i, s);
+        Expect(r.Ok, "default " + r.Error);
+        if (!r.Ok) return;
+        Console.WriteLine(Model.Report(r, i));
+        Expect(r.Warnings.Count == 0, "no warning on default");
+        Expect(Near(r.FaceH, Math.Sqrt(690 * 690 + 75 * 75), 1e-9), "slant " + r.FaceH);
+        Expect(Near(r.FaceH, 694.064118, 1e-4), "slant 694.064");
+        Expect(Near(r.EarW, 100 * Math.Sin(Math.PI / 3), 1e-9), "ear " + r.EarW);
+        Expect(Near(r.EarW, 86.602540, 1e-4), "ear 86.6");
+        Expect(Near(r.AngleDeg, 150, 1e-9), "angle");
+        Expect(Near(r.EndFlatBot, 199.880215, 1e-3), "end bot " + r.EndFlatBot);
+        Expect(Near(r.EndFlatTop, 156.578945, 1e-3), "end top " + r.EndFlatTop);
+        Expect(Near(r.SideFlatBot, 83.880215, 1e-3), "side bot " + r.SideFlatBot);
+        Expect(Near(r.SideFlatTop, 40.578945, 1e-3), "side top " + r.SideFlatTop);
+        Expect(Near(r.UseMid, 648, 1e-9), "mid");
+        Expect(Near(r.TickSpan, 56, 1e-9), "tick 56");
+        Expect(r.Pieces.Count == 8 && r.FullCount == 5, "8 pieces");
+        Expect(r.Notes.Count == 16, "angles on 8 pieces x 2, got " + r.Notes.Count);
+
+        Piece face = Find(r, "整面");
+        Seg outline = Outline(face);
+        Expect(outline != null, "outline");
+        Expect(HasLen(outline, r.EarW, 1e-4), "ear edge");
+        Expect(HasLen(outline, Math.Sqrt(37), 1e-4), "ear tip");
+        Expect(HasLen(outline, r.BendLen, 1e-4), "bend");
+        Expect(HasLen(outline, r.EndFlatBot, 1e-3), "end flat drawn");
+        Expect(HasLen(outline, r.EndFlatTop, 1e-3), "end flat top drawn");
+        Expect(HasLen(outline, 126, 1e-4), "rib gap 126");
+        Expect(HasLen(outline, 20, 1e-6), "rib flat 20");
+        Expect(HasLen(outline, Math.Sqrt(10 * 10 + 1), 1e-4), "rib slope");
+        Expect(CountGroup(r, "整面") == 5, "five full");
+        Expect(SameShape(FindAll(r, "整面")), "full faces identical");
+
+        Piece mid = Find(r, "门中");
+        Seg midOut = Outline(mid);
+        Expect(Near(BoxW(midOut), 648, 1e-4), "mid width " + BoxW(midOut));
+        Expect(HasLen(midOut, r.FaceH, 1e-4), "mid vertical");
+        Expect(CountLen(mid, 20, 1e-3) == 12, "mid rib ticks " + CountLen(mid, 20, 1e-3));
+        Expect(HasLine(mid, 648, 1e-3), "cut line 648");
+        Seg hole = Hole(mid);
+        Expect(hole != null, "hole");
+        Expect(Near(BoxW(hole), 55, 1e-6) && Near(BoxH(hole), 85, 1e-6), "hole 55x85");
+        Expect(Near(CenterX(hole), 0, 1e-6), "hole centered");
+        double cutY = 0, holeTop = 0, holeBot = 0;
+        foreach (Seg seg in mid.Segs)
+        {
+            if (seg.Kind == 0 && Math.Abs(Math.Abs(seg.B.X - seg.A.X) - 648) < 1e-3) cutY = seg.A.Y;
+            if (seg.Kind == 3 && seg.P.Count == 4)
+            {
+                holeTop = seg.P[0].Y; holeBot = seg.P[0].Y;
+                foreach (Pt q in seg.P) { if (q.Y > holeTop) holeTop = q.Y; if (q.Y < holeBot) holeBot = q.Y; }
+            }
+        }
+        Expect(Near(r.FaceH - cutY, 150, 1e-6), "cut 150 from top");
+        Expect(Near(r.FaceH - holeTop, 32.5, 1e-6), "hole top margin " + (r.FaceH - holeTop));
+        Expect(Near(holeBot - cutY, 32.5, 1e-6), "hole above cut");
+        Expect(HasTickAt(face, 28, 1e-4) && HasTickAt(face, 166 - 28, 1e-3) && HasTickAt(face, 166 + 28, 1e-3), "taper ticks ±28");
+
+        Piece side = Find(r, "门左");
+        Seg sideOut = Outline(side);
+        Expect(HasLen(sideOut, r.SideFlatBot, 1e-3), "side flat bot");
+        Expect(HasLen(sideOut, r.SideFlatTop, 1e-3), "side flat top");
+        Expect(HasLen(sideOut, r.FaceH, 1e-4), "side inner height");
+        Expect(CountLen(side, 2, 0.02) >= 8, "side ticks ear+hem");
+        Expect(HasLen(sideOut, 15, 1e-4), "side hem flat 15");
+        Expect(HasLen(sideOut, Math.Sqrt(20 * 20 + 2 * 2), 1e-3), "side hem slope");
+        Expect(HasLen(midOut, 10, 1e-4), "mid hem flat 10");
+        Expect(HasLen(midOut, Math.Sqrt(15 * 15 + 1.6 * 1.6), 1e-3), "mid hem slope");
+        Piece doorR = Find(r, "门右");
+        double l0, l1, m0, m1, r0, r1;
+        WorldX(side, out l0, out l1); WorldX(mid, out m0, out m1); WorldX(doorR, out r0, out r1);
+        Expect(Near(m0 - l1, 3, 0.02) && Near(r0 - m1, 3, 0.02), "door gap " + (m0 - l1) + " " + (r0 - m1));
+        Expect(VerticalTicksAt(side, 15, 35), "side ticks 15/35");
+        Expect(VerticalTicksAt(mid, 10, 25), "mid ticks 10/25");
+
+        string fn = Path.Combine(dir, Model.FileName(i, r));
+        Model.Save(r, s, fn);
+        string dxf = File.ReadAllText(fn, Encoding.GetEncoding(936));
+        Expect(dxf.Contains("AC1015"), "AC1015");
+        Expect(dxf.Contains("ANSI_936"), "GBK");
+        Expect(dxf.Contains("150%%d"), "angle text");
+        Expect(!dxf.Contains("DBX") && !dxf.Contains("×"), "no qty / dbx");
+        File.WriteAllText(Path.Combine(dir, "验收.txt"), Model.Report(r, i) + Model.DiffText(r), Encoding.UTF8);
+    }
+
+    static void CheckStraight(string dir)
+    {
+        Inputs i = new Inputs(); i.Straight = true;
+        Result r = Model.Build(i, new Settings());
+        Expect(r.Ok, "straight " + r.Error);
+        if (!r.Ok) return;
+        Expect(Near(r.FaceH, 690, 1e-9), "tube height");
+        Expect(Near(r.Run, 0, 1e-9), "no run");
+        Expect(Near(r.TickSpan, 40, 1e-9), "ticks at rib edge, span 40 not 56");
+        Expect(Near(r.SideFlatBot, r.SideFlatTop, 1e-6), "rectangle sides");
+        Expect(Near(r.EndFlatBot, r.EndFlatTop, 1e-6), "rectangle ends");
+        Expect(r.Pieces.Count == 8, "tube pieces");
+        Piece face = Find(r, "整面");
+        // 直筒刻线 x 距中心 20，不是 28
+        Expect(HasTickAt(face, 20, 1e-4) && !HasTickAt(face, 28, 1e-3), "tube tick ±20");
+        Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
+        Console.WriteLine(Model.Report(r, i));
+    }
+
+    static void CheckOctagon(string dir)
+    {
+        Inputs i = new Inputs(); i.N = 8;
+        Result r = Model.Build(i, new Settings());
+        Expect(r.Ok, "n8 " + r.Error);
+        if (!r.Ok) return;
+        Expect(r.ClampedMid, "648 does not fit an octagon face");
+        Expect(r.UseMid < 648 && r.UseMid > 400, "clamped mid " + r.UseMid);
+        Expect(Near(r.AngleDeg, 157.5, 1e-9), "angle 157.5");
+        Expect(Near(r.EarW, 100 * Math.Sin(Math.PI / 4), 1e-6), "ear sin45");
+        Expect(r.Pieces.Count == 10 && r.FullCount == 7, "7 full + 3 door");
+        Expect(r.SideFlatTop >= 7.9, "top flat kept " + r.SideFlatTop);
+        Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
+        Console.WriteLine(Model.Report(r, i));
+    }
+
+    static void CheckRibs4(string dir)
+    {
+        Inputs i = new Inputs(); i.Ribs = 4;
+        Result r = Model.Build(i, new Settings());
+        Expect(r.Ok, "ribs4 " + r.Error);
+        if (!r.Ok) return;
+        Expect(!r.ClampedMid && Near(r.UseMid, 648, 1e-6), "4 ribs still in 648");
+        Expect(Near(r.TickSpan, 56, 1e-9), "still 56");
+        Piece face = Find(r, "整面");
+        Expect(CountLen(face, 20, 1e-3) == 16, "4 ribs x 4 ticks, got " + CountLen(face, 20, 1e-3));
+        // 中心距 166，对称：±83、±249
+        Expect(HasTickAt(face, 83 + 28, 1e-3) && HasTickAt(face, 249 + 28, 1e-3), "symmetric 4");
+        Model.Save(r, new Settings(), Path.Combine(dir, Model.FileName(i, r)));
+        Console.WriteLine(Model.Report(r, i));
+    }
+
+    static void CheckHeight700()
+    {
+        Inputs i = new Inputs(); i.H = 700;
+        Result r = Model.Build(i, new Settings());
+        Expect(r.Ok, "h700");
+        if (!r.Ok) return;
+        Expect(Near(r.FaceH, 704.006392, 1e-4), "700 slant " + r.FaceH);
+        Expect(Near(r.BendLen, 705.336799, 1e-4), "700 bend " + r.BendLen);
+        Expect(Near(r.EndFlatBot, 199.880215, 1e-3), "x independent of H");
+    }
+
+    static void CheckOdd()
+    {
+        Inputs i = new Inputs(); i.N = 5;
+        Result r = Model.Build(i, new Settings());
+        Expect(r.Ok, "n5 " + r.Error);
+        if (!r.Ok) return;
+        Expect(Near(r.AngleDeg, 144, 1e-9), "pentagon angle");
+        Expect(Near(r.EarW, 100 * Math.Sin(2 * Math.PI / 5), 1e-6), "ear sin72");
+        Expect(r.Pieces.Count == 7, "4 full + 3");
+    }
+
+    static bool HasTickAt(Piece p, double xAbs, double tol)
+    {
+        foreach (Seg s in p.Segs)
+        {
+            if (s.Kind != 0) continue;
+            if (Math.Abs(s.A.X - s.B.X) > 1e-6) continue;
+            double L = Math.Abs(s.A.Y - s.B.Y);
+            if (Math.Abs(L - 20) > 0.05) continue;
+            if (Math.Abs(Math.Abs(s.A.X) - xAbs) < tol) return true;
+        }
+        return false;
+    }
+
+    static bool SameShape(List<Piece> list)
+    {
+        if (list.Count < 2) return false;
+        Piece a = list[0];
+        for (int i = 1; i < list.Count; i++)
+        {
+            if (a.Segs.Count != list[i].Segs.Count) return false;
+            for (int k = 0; k < a.Segs.Count; k++)
+            {
+                Seg u = a.Segs[k], v = list[i].Segs[k];
+                if (u.Kind != v.Kind || u.P.Count != v.P.Count) return false;
+                if (u.Kind == 3)
+                    for (int t = 0; t < u.P.Count; t++)
+                        if (Math.Abs(u.P[t].X - v.P[t].X) > 1e-6 || Math.Abs(u.P[t].Y - v.P[t].Y) > 1e-6) return false;
+            }
+        }
+        return true;
+    }
+
+    static Piece Find(Result r, string g)
+    {
+        foreach (Piece p in r.Pieces) if (p.Group == g) return p;
+        return null;
+    }
+
+    static List<Piece> FindAll(Result r, string g)
+    {
+        List<Piece> list = new List<Piece>();
+        foreach (Piece p in r.Pieces) if (p.Group == g) list.Add(p);
+        return list;
+    }
+
+    static int CountGroup(Result r, string g)
+    {
+        int n = 0; foreach (Piece p in r.Pieces) if (p.Group == g) n++; return n;
+    }
+
+    static Seg Outline(Piece p)
+    {
+        Seg best = null;
+        if (p == null) return null;
+        foreach (Seg s in p.Segs)
+            if (s.Kind == 3 && s.P.Count > 4 && (best == null || s.P.Count > best.P.Count)) best = s;
+        return best;
+    }
+
+    static Seg Hole(Piece p)
+    {
+        foreach (Seg s in p.Segs) if (s.Kind == 3 && s.P.Count == 4) return s;
+        return null;
+    }
+
+    static double BoxW(Seg s)
+    {
+        double a = 1e9, b = -1e9;
+        foreach (Pt p in s.P) { if (p.X < a) a = p.X; if (p.X > b) b = p.X; }
+        return b - a;
+    }
+
+    static double CenterX(Seg s)
+    {
+        double a = 0; foreach (Pt p in s.P) a += p.X; return a / s.P.Count;
+    }
+
+    static void WorldX(Piece p, out double x0, out double x1)
+    {
+        x0 = double.MaxValue; x1 = double.MinValue;
+        foreach (Seg s in p.Segs)
+        {
+            double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
+            s.Expand(ref a, ref b, ref c, ref d);
+            if (a > c) continue;
+            x0 = Math.Min(x0, a + p.OffX); x1 = Math.Max(x1, c + p.OffX);
+        }
+    }
+
+    static void EachSeg(Piece p, Action<double, double, double, double> f)
+    {
+        foreach (Seg s in p.Segs)
+        {
+            if (s.Kind == 0) { f(s.A.X, s.A.Y, s.B.X, s.B.Y); continue; }
+            if (s.Kind != 3) continue;
+            int n = s.P.Count;
+            for (int i = 0; i < (s.Closed ? n : n - 1); i++)
+            {
+                Pt a = s.P[i], b = s.P[(i + 1) % n];
+                f(a.X, a.Y, b.X, b.Y);
+            }
+        }
+    }
+
+    static bool VerticalTicksAt(Piece p, double d1, double d2)
+    {
+        double edge = 0;
+        bool found = false;
+        EachSeg(p, delegate(double x1, double y1, double x2, double y2)
+        {
+            if (Math.Abs(x1 - x2) > 1e-6) return;
+            if (Math.Abs(y1 - y2) < 100) return;
+            if (p.Group == "门中") edge = Math.Max(edge, Math.Abs(x1));
+            else edge = x1;
+            found = true;
+        });
+        if (!found) return false;
+        bool h1 = false, h2 = false;
+        EachSeg(p, delegate(double x1, double y1, double x2, double y2)
+        {
+            if (Math.Abs(x1 - x2) > 1e-6) return;
+            if (Math.Abs(Math.Abs(y1 - y2) - 2) > 0.05) return;
+            double d = p.Group == "门中" ? Math.Abs(edge - Math.Abs(x1)) : Math.Abs(x1 - edge);
+            if (Math.Abs(d - d1) < 0.02) h1 = true;
+            if (Math.Abs(d - d2) < 0.02) h2 = true;
+        });
+        return h1 && h2;
+    }
+
+    static double BoxH(Seg s)
+    {
+        double a = 1e9, b = -1e9;
+        foreach (Pt p in s.P) { if (p.Y < a) a = p.Y; if (p.Y > b) b = p.Y; }
+        return b - a;
+    }
+
+    static bool HasLen(Seg s, double want, double tol)
+    {
+        if (s == null) return false;
+        int n = s.P.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Pt a = s.P[i], b = s.P[(i + 1) % n];
+            double dx = a.X - b.X, dy = a.Y - b.Y;
+            if (Math.Abs(Math.Sqrt(dx * dx + dy * dy) - want) <= tol) return true;
+        }
+        return false;
+    }
+
+    static bool HasLine(Piece p, double want, double tol)
+    {
+        foreach (Seg s in p.Segs)
+        {
+            if (s.Kind != 0) continue;
+            double dx = s.A.X - s.B.X, dy = s.A.Y - s.B.Y;
+            if (Math.Abs(Math.Sqrt(dx * dx + dy * dy) - want) <= tol) return true;
+        }
+        return false;
+    }
+
+    static int CountLen(Piece p, double want, double tol)
+    {
+        int n = 0;
+        foreach (Seg s in p.Segs)
+        {
+            if (s.Kind != 0) continue;
+            double dx = s.A.X - s.B.X, dy = s.A.Y - s.B.Y;
+            if (Math.Abs(Math.Sqrt(dx * dx + dy * dy) - want) <= tol) n++;
+        }
+        return n;
+    }
+
+    static bool Near(double a, double b, double tol) { return Math.Abs(a - b) <= tol; }
+
+    static void Expect(bool ok, string msg)
+    {
+        if (ok) return;
+        fails++;
+        Console.WriteLine("FAIL " + msg);
+    }
+}

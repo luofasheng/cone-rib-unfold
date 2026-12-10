@@ -12,6 +12,7 @@ namespace FsUnfold
             list.Add(new Bbq.BbqModule());
             list.Add(new Cover.CoverHoleModule());
             list.Add(new PlainCone.PlainConeModule());
+            list.Add(new HexFrustum.HexModule());
             return list;
         }
 
