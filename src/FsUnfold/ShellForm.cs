@@ -19,8 +19,6 @@ namespace FsUnfold
         static readonly Color SideBack = Color.FromArgb(236, 234, 228);      // 浅米灰
         static readonly Color ItemHotBack = Color.FromArgb(220, 210, 190);   // 选中项米色
         static readonly Color ItemHotBar = Color.FromArgb(40, 70, 120);      // 选中左边竖条
-        static readonly Color SlotBorder = Color.FromArgb(190, 185, 175);
-        static readonly Color TipColor = Color.FromArgb(140, 135, 125);
 
         readonly IList<IUnfoldModule> modules;
         Panel side;
@@ -126,37 +124,6 @@ namespace FsUnfold
                 y += itemH + Sc(2);
             }
 
-            // 「(后续可加模块)」+ 三个空槽
-            y += Sc(6);
-            Label tip = new Label();
-            tip.Text = "(后续可加模块)";
-            tip.ForeColor = TipColor;
-            tip.Font = Program.CjkFont(8.5f, FontStyle.Regular);
-            tip.AutoSize = true;
-            tip.Location = new Point(Sc(10), y);
-            body.Controls.Add(tip);
-            y += tip.PreferredHeight + Sc(6);
-
-            int slotH = Math.Max(22, fh + 8);
-            for (int s = 0; s < 3; s++)
-            {
-                Panel slot = new Panel();
-                slot.Location = new Point(Sc(8), y);
-                slot.Size = new Size(Math.Max(80, itemW), slotH);
-                slot.BackColor = Color.FromArgb(245, 243, 238);
-                slot.BorderStyle = BorderStyle.FixedSingle;
-                // FixedSingle uses system dark; paint custom border
-                slot.BorderStyle = BorderStyle.None;
-                slot.Paint += delegate(object sender, PaintEventArgs pe)
-                {
-                    Panel p = (Panel)sender;
-                    using (Pen pen = new Pen(SlotBorder))
-                        pe.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1);
-                };
-                body.Controls.Add(slot);
-                y += slotH + Sc(6);
-            }
-
             side.Controls.Add(body);
             side.Controls.Add(head);
 
@@ -194,6 +161,7 @@ namespace FsUnfold
                 else if (e.Control && e.KeyCode == Keys.D3) { SelectModule(2); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.D4) { SelectModule(3); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.D5) { SelectModule(4); e.Handled = true; }
+                else if (e.Control && e.KeyCode == Keys.D6) { SelectModule(5); e.Handled = true; }
             };
         }
 
@@ -271,7 +239,7 @@ namespace FsUnfold
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("; " + Program.AppName + " 壳设置（可删，删了恢复默认）");
-            sb.AppendLine("; 各模块参数仍分别写在 ConeRibUnfold.ini / BbqUnfold.ini / CoverHole.ini / PlainCone.ini / HexFrustum.ini");
+            sb.AppendLine("; 各模块参数仍分别写在 ConeRibUnfold.ini / BbqUnfold.ini / CoverHole.ini / PlainCone.ini / HexFrustum.ini / CornerHex.ini");
             sb.AppendLine("[Shell]");
             sb.AppendLine("module=" + lastModuleId);
             if (IsHandleCreated)
