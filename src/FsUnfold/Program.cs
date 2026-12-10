@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.3.0";
+        public const string AppVersion = "5.4.0";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -50,6 +50,11 @@ namespace FsUnfold
             if (args.Length >= 2 && args[0] == "--export-hex")
             {
                 HexExport.Run(args[1]);
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--export-corner-hex")
+            {
+                CornerHexExport.Run(args[1]);
                 return;
             }
             // 烧烤炉输入防抖自检（不弹窗）：模拟连续键入多位数/小数点/退格，结果写到文件
@@ -299,6 +304,80 @@ namespace FsUnfold
             HexFrustum.Model.Save(r, s, Path.Combine(dir, fn));
             sb.AppendLine(fn);
             sb.Append(HexFrustum.Model.Report(r, i));
+            sb.AppendLine();
+        }
+    }
+
+    /// <summary>
+    /// 无界面导出角柱六边筒：样板直径 2000，以及用来核对板宽的 1800、2200。成品高都是 680。
+    /// </summary>
+    static class CornerHexExport
+    {
+        public static void Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            CornerHex.Settings s = new CornerHex.Settings();
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("角柱六边筒  " + Program.AppVersion);
+            double[] ds = { 2000, 1800, 2200 };
+            double[] expect = { 852.472, 752.325, 952.593 };
+            for (int i = 0; i < ds.Length; i++)
+            {
+                CornerHex.Inputs inp = new CornerHex.Inputs();
+                inp.D = ds[i];
+                inp.H = 680;
+                inp.N = 6;
+                CornerHex.Result r = CornerHex.Model.Build(inp, s);
+                sb.AppendLine("---- 六边 外圆 " + CornerHex.Model.Fmt(ds[i]) + " ----");
+                if (!r.Ok) { sb.AppendLine("失败 " + r.Error); continue; }
+                string fn = CornerHex.Model.FileName(inp);
+                CornerHex.Model.Save(r, s, Path.Combine(dir, fn));
+                sb.AppendLine(fn);
+                sb.Append(CornerHex.Model.Report(r, inp));
+                double rounded = Math.Round(r.BodyW, 3, MidpointRounding.AwayFromZero);
+                sb.AppendLine("板身宽四舍五入到 0.001 mm = " + rounded.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)
+                    + "  期望 " + expect[i].ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)
+                    + (Math.Abs(rounded - expect[i]) < 1e-9 ? "  通过" : "  不符"));
+                sb.AppendLine();
+            }
+            sb.AppendLine("---- 八边 ----");
+            sb.AppendLine(CornerHex.Model.WidthAlgorithmText());
+            WriteSideCase(dir, sb, s, 2000, 8);
+            WriteSideCase(dir, sb, s, 2200, 8);
+            sb.Append(CornerHex.Model.OtherSideNotes());
+            sb.AppendLine();
+            sb.Append(CornerHex.Model.UnconfirmedNotes());
+            File.WriteAllText(Path.Combine(dir, "验收.txt"), sb.ToString(), Encoding.UTF8);
+        }
+
+        static void WriteSideCase(string dir, StringBuilder sb, CornerHex.Settings s, double diameter, int n)
+        {
+            CornerHex.Inputs inp = new CornerHex.Inputs();
+            inp.D = diameter;
+            inp.H = 680;
+            inp.N = n;
+            double width;
+            string err;
+            sb.AppendLine("外圆 " + CornerHex.Model.Fmt(diameter) + "  边数 " + n);
+            if (!CornerHex.Model.TryBodyWidth(diameter, n, out width, out err))
+            {
+                sb.AppendLine("板身宽算不出：" + err);
+                return;
+            }
+            double rounded = Math.Round(width, 3, MidpointRounding.AwayFromZero);
+            sb.AppendLine("板身宽 " + CornerHex.Model.Fmt(width)
+                + "  四舍五入到 0.001 mm = " + rounded.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+            CornerHex.Result r = CornerHex.Model.Build(inp, s);
+            if (!r.Ok)
+            {
+                sb.AppendLine("不导出：" + r.Error);
+                sb.AppendLine();
+                return;
+            }
+            string fn = CornerHex.Model.FileName(inp);
+            CornerHex.Model.Save(r, s, Path.Combine(dir, fn));
+            sb.AppendLine(fn);
+            sb.Append(CornerHex.Model.Report(r, inp));
             sb.AppendLine();
         }
     }
