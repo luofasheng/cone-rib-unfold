@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.2.1";
+        public const string AppVersion = "5.3.0";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -45,6 +45,11 @@ namespace FsUnfold
             if (args.Length >= 2 && args[0] == "--export-plain-cone")
             {
                 PlainExport.Run(args[1]);
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--export-hex")
+            {
+                HexExport.Run(args[1]);
                 return;
             }
             // 烧烤炉输入防抖自检（不弹窗）：模拟连续键入多位数/小数点/退格，结果写到文件
@@ -255,6 +260,46 @@ namespace FsUnfold
             if (!r.Ok) { File.WriteAllText(Path.Combine(dir, "error.txt"), r.Error, Encoding.UTF8); return; }
             PlainCone.Model.Save(r, s, Path.Combine(dir, PlainCone.Model.FileName(r)));
             File.WriteAllText(Path.Combine(dir, "验收.txt"), PlainCone.Model.ReportText(r, i, s), Encoding.UTF8);
+        }
+    }
+
+    /// <summary>
+    /// 无界面导出六边锥台 / 直筒：默认渐缩、直筒、改边数、改筋数各一份。
+    /// </summary>
+    static class HexExport
+    {
+        public static void Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            HexFrustum.Settings s = new HexFrustum.Settings();
+            HexFrustum.Inputs def = new HexFrustum.Inputs();
+            HexFrustum.Inputs tube = def.Clone(); tube.Straight = true;
+            HexFrustum.Inputs n4 = def.Clone(); n4.N = 4;
+            HexFrustum.Inputs n5 = def.Clone(); n5.N = 5;
+            HexFrustum.Inputs n8 = def.Clone(); n8.N = 8;
+            HexFrustum.Inputs ribs = def.Clone(); ribs.Ribs = 4;
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("六边锥台 / 直筒  " + Program.AppVersion);
+            SaveCase(dir, sb, "默认六边渐缩", def, s);
+            sb.AppendLine(HexFrustum.Model.DiffText(HexFrustum.Model.Build(def, s)));
+            SaveCase(dir, sb, "直筒", tube, s);
+            SaveCase(dir, sb, "四边", n4, s);
+            SaveCase(dir, sb, "五边", n5, s);
+            SaveCase(dir, sb, "八边", n8, s);
+            SaveCase(dir, sb, "四条筋", ribs, s);
+            File.WriteAllText(Path.Combine(dir, "验收.txt"), sb.ToString(), Encoding.UTF8);
+        }
+
+        static void SaveCase(string dir, StringBuilder sb, string title, HexFrustum.Inputs i, HexFrustum.Settings s)
+        {
+            HexFrustum.Result r = HexFrustum.Model.Build(i, s);
+            sb.AppendLine("---- " + title + " ----");
+            if (!r.Ok) { sb.AppendLine("失败 " + r.Error); return; }
+            string fn = HexFrustum.Model.FileName(i, r);
+            HexFrustum.Model.Save(r, s, Path.Combine(dir, fn));
+            sb.AppendLine(fn);
+            sb.Append(HexFrustum.Model.Report(r, i));
+            sb.AppendLine();
         }
     }
 }
