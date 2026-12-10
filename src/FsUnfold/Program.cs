@@ -11,7 +11,7 @@ namespace FsUnfold
     static class Program
     {
         public const string AppName = "FS钣金展开";
-        public const string AppVersion = "5.4.0";
+        public const string AppVersion = "5.5.0";
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -55,6 +55,11 @@ namespace FsUnfold
             if (args.Length >= 2 && args[0] == "--export-corner-hex")
             {
                 CornerHexExport.Run(args[1]);
+                return;
+            }
+            if (args.Length >= 2 && args[0] == "--export-concave-hex")
+            {
+                ConcaveHexExport.Run(args[1]);
                 return;
             }
             // 烧烤炉输入防抖自检（不弹窗）：模拟连续键入多位数/小数点/退格，结果写到文件
@@ -379,6 +384,68 @@ namespace FsUnfold
             sb.AppendLine(fn);
             sb.Append(CornerHex.Model.Report(r, inp));
             sb.AppendLine();
+        }
+    }
+
+    /// <summary>
+    /// 无界面导出凹弧六边筒：样板对角 1800、高 680、六边，以及同一个对角的八边。
+    /// 再把算出来的对边填回去，核对对角能回到 1800。
+    /// </summary>
+    static class ConcaveHexExport
+    {
+        public static void Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            ConcaveHex.Settings s = new ConcaveHex.Settings();
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("凹弧六边筒  " + Program.AppVersion);
+            sb.AppendLine(ConcaveHex.Model.FormulaText());
+            sb.AppendLine();
+
+            ConcaveHex.Inputs sample = new ConcaveHex.Inputs();
+            ConcaveHex.Result r = SaveCase(dir, sb, "样板 对角 1800 高 680 六边", sample, s, null);
+            if (r != null && r.Ok) sb.Append(ConcaveHex.Model.SampleDiff(r));
+            sb.AppendLine();
+
+            ConcaveHex.Inputs n8 = new ConcaveHex.Inputs();
+            n8.N = 8;
+            SaveCase(dir, sb, "八边 对角 1800 高 680", n8, s, null);
+            sb.AppendLine();
+
+            if (r != null && r.Ok)
+            {
+                ConcaveHex.Inputs back = new ConcaveHex.Inputs();
+                back.UseDiag = false;
+                back.Flat = r.Flat;
+                back.H = 680;
+                back.N = 6;
+                ConcaveHex.Result backR = SaveCase(dir, sb, "对边填回去", back, s, "凹弧六边筒_对边反算.dxf");
+                if (backR != null && backR.Ok)
+                {
+                    double d = Math.Abs(backR.Diag - 1800);
+                    sb.AppendLine(d < 1e-6 ? "对边反算对角回到 1800" : "对边反算对角没有回到 1800，差 " + ConcaveHex.Model.Fmt(d));
+                }
+            }
+            sb.AppendLine();
+            sb.Append(ConcaveHex.Model.UnconfirmedNotes());
+            sb.AppendLine();
+            sb.Append(ConcaveHex.Model.OtherSideNotes());
+            File.WriteAllText(Path.Combine(dir, "验收.txt"), sb.ToString(), Encoding.UTF8);
+        }
+
+        static ConcaveHex.Result SaveCase(string dir, StringBuilder sb, string title, ConcaveHex.Inputs i, ConcaveHex.Settings s, string fileName)
+        {
+            sb.AppendLine("---- " + title + " ----");
+            ConcaveHex.Result r = ConcaveHex.Model.Build(i, s);
+            if (!r.Ok) { sb.AppendLine("失败 " + r.Error); return r; }
+            string fn = string.IsNullOrEmpty(fileName) ? ConcaveHex.Model.FileName(r) : fileName;
+            ConcaveHex.Model.Save(r, s, Path.Combine(dir, fn));
+            sb.AppendLine(fn);
+            sb.Append(ConcaveHex.Model.Report(r));
+            sb.AppendLine("大板 " + r.PlateCount + "  开门 " + r.DoorPlates + "  弯条 " + r.Strips
+                + (r.PlateCount == r.N && r.DoorPlates == 1 ? "  板数通过" : "  板数不符"));
+            sb.AppendLine();
+            return r;
         }
     }
 }

@@ -162,6 +162,7 @@ namespace FsUnfold
                 else if (e.Control && e.KeyCode == Keys.D4) { SelectModule(3); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.D5) { SelectModule(4); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.D6) { SelectModule(5); e.Handled = true; }
+                else if (e.Control && e.KeyCode == Keys.D7) { SelectModule(6); e.Handled = true; }
             };
         }
 
@@ -239,7 +240,7 @@ namespace FsUnfold
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("; " + Program.AppName + " 壳设置（可删，删了恢复默认）");
-            sb.AppendLine("; 各模块参数仍分别写在 ConeRibUnfold.ini / BbqUnfold.ini / CoverHole.ini / PlainCone.ini / HexFrustum.ini / CornerHex.ini");
+            sb.AppendLine("; 各模块参数仍分别写在 ConeRibUnfold.ini / BbqUnfold.ini / CoverHole.ini / PlainCone.ini / HexFrustum.ini / CornerHex.ini / ConcaveHex.ini");
             sb.AppendLine("[Shell]");
             sb.AppendLine("module=" + lastModuleId);
             if (IsHandleCreated)
